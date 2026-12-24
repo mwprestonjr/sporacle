@@ -1,21 +1,20 @@
 #Script 4. Remove temporal bias by inverse sampling of observation effort from benchmark taxa
 #Load libraries
 library(here) #Paths are relative to the project root
+source(here("config.R")) #Species, file names and settings
 library(raster) 
 library(maps) #world outline for visual checks (replaces maptools, archived on CRAN)
 library(lubridate)
 
 #Folder with daily ERA5 weather rasters (subfolders Tmean, Tmin, Tmax, Precip, Wind, Snow)
-era5_dir <- Sys.getenv("ERA5_DIR", "data/era5")
-if (!grepl("^([A-Za-z]:)?[/\\]", era5_dir)) era5_dir <- here(era5_dir) #relative paths are relative to the project root
+era5_dir <- from_root(era5_dir) #from config.R
 
 #Set random seed
-set.seed(0) 
+set.seed(seed) 
 
 #Load observation data
 #Expected headers: "ID", "Species",	"latitude",	"longitude", "day", "month", "year"
-setwd(here("results"))
-event_data <- read.table("C_tubaeformis_no_spacetime_duplicates_and_spatial_bias_downsampled.csv", header=TRUE, sep = ",")
+event_data <- read.table(from_root(files$spatial), header=TRUE, sep = ",")
 
 #Add weekday and monthname
 event_data$date <- make_date(year = event_data$year, month = event_data$month, day = event_data$day)
@@ -87,5 +86,4 @@ for (i in 1:NROW(list_of_gridIDS)) {
 }
 
 #Save data after removal of temporal recording effort removal
-setwd(here("results"))
-write.table(selected_data, file="C_tubaeformis_no_spacetime_duplicates_and_spatial_bias_downsampled_and_temporal_bias_corrected.csv", sep=",", row.names = FALSE)
+write.table(selected_data, file=from_root(files$temporal), sep=",", row.names = FALSE)

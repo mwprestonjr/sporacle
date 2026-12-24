@@ -3,9 +3,10 @@ rm(list = ls())
 
 #Load libraries
 library(here) #Paths are relative to the project root
+source(here("config.R")) #Species, file names and settings
 
 #Save plots to figures/ when run with Rscript (otherwise R writes Rplots.pdf to the working directory)
-if (!interactive()) { dir.create(here("figures"), showWarnings = FALSE); pdf(here("figures", "Sc7.pdf")) }
+if (!interactive()) { dir.create(here("figures"), showWarnings = FALSE); pdf(figure_file("Sc7")) }
 
 library(randomForest)
 library(caret)
@@ -13,13 +14,15 @@ library(dismo)
 library(pROC)
 
 #Set random seed
-set.seed(0)
+set.seed(seed)
 
 #Load  file with extracted features
-setwd(here("results"))
-#Features from Script 6 (AgERA5 rasters) by default; the Makefile sets FEATURES_FILE to the Script 6B (NASA POWER) output when WEATHER=power
-features_file <- Sys.getenv("FEATURES_FILE", "Extracted_features_C_tubaeformis_no_spacetime_duplicates_and_spatial_bias_downsampled.csv")
-event_and_predictors_data_all <- read.table(features_file, header=TRUE, sep = ",")
+#(from Script 6 or 6B, per weather_source in config.R)
+event_and_predictors_data_all <- read.table(from_root(files$features), header=TRUE, sep = ",")
+
+#Folder for this run's predictions and AUC table
+predictions_dir <- from_root(files$predictions_dir)
+dir.create(predictions_dir, recursive = TRUE, showWarnings = FALSE)
 
 which(is.na(event_and_predictors_data_all)) #Test for the presence of NAs (for visual inspection)
 
@@ -39,7 +42,7 @@ predictors <- subset(event_and_predictors_data_all, select = predictors_to_use)
 correlations <- cor(predictors)
 	
 #Remove highly correlated predictors
-highCorr <- findCorrelation(correlations, cutoff = 0.8, exact = TRUE)
+highCorr <- findCorrelation(correlations, cutoff = correlation_cutoff, exact = TRUE)
 predictors[,highCorr] <- list(NULL)
 
 #Bind year of record, dependent variable and predictors
@@ -56,7 +59,6 @@ brt_AUC_hold <- c()
 brt_residuals_hold <- c()
 selected_models_brt <- c()
 	
-setwd(here("results")) #Set temporary folder to store model predictions
 
 for (i in 1:NROW(unique_years)) {
 
@@ -79,7 +81,7 @@ for (i in 1:NROW(unique_years)) {
     wt <- ifelse(base_data_calibration$dependent == 1, 1, prNum / bgNum)
 
 	#BRT calibration
-	GBM.model <- gbm.step(data=base_data_calibration, gbm.x=2:NCOL(base_data_calibration), gbm.y = 1, tree.complexity = 3, learning.rate = 0.005, n.folds = 4, bag.fraction = 66, family = "bernoulli", site.weights = wt, max.trees = 7500, plot.main = TRUE)
+	GBM.model <- gbm.step(data=base_data_calibration, gbm.x=2:NCOL(base_data_calibration), gbm.y = 1, tree.complexity = brt$tree.complexity, learning.rate = brt$learning.rate, n.folds = brt$n.folds, bag.fraction = brt$bag.fraction, family = "bernoulli", site.weights = wt, max.trees = brt$max.trees, plot.main = TRUE)
 	
 	#Predictions
 	predict_GBM <- predict(GBM.model, base_data_validation, n.trees=GBM.model$n.trees, type="response")
@@ -96,7 +98,7 @@ for (i in 1:NROW(unique_years)) {
 	names(hold_predictions_and_coords_brt) <- c("truth", "predict_brt", "latitude", "longitude")
 		
 	#Write as .csv
-	write.table(hold_predictions_and_coords_brt, file=paste0("GBM_pred_", unique_years[i],".csv"), sep=",", row.names = FALSE)
+	write.table(hold_predictions_and_coords_brt, file=file.path(predictions_dir, paste0("GBM_pred_", unique_years[i],".csv")), sep=",", row.names = FALSE)
 
 	print("GBM model run")	
 	print(i)
@@ -111,7 +113,6 @@ for (i in 1:NROW(unique_years)) {
 rf_AUC_hold <- c()
 rf_residuals_hold <- c()
 
-setwd(here("results")) #Set temporary folder to store model predictions
 
 #Convert dependent variable to factor so that RF return probabilities
 year_dependent_and_predictors$dependent<- as.factor(year_dependent_and_predictors$dependent)
@@ -136,7 +137,7 @@ for (i in 1:NROW(unique_years)) {
     samplesize <- c("0" = EventNum, "1" = EventNum)
     
 	#RF model calibration
-	mod_rf <- randomForest(dependent ~ ., data = base_data_calibration, ntree = 2000, sampsize = samplesize, replace = TRUE)
+	mod_rf <- randomForest(dependent ~ ., data = base_data_calibration, ntree = rf_ntree, sampsize = samplesize, replace = TRUE)
  
 	#Predictions from RF
 	predict_RF <- predict(mod_rf, base_data_validation, type="prob")
@@ -153,7 +154,7 @@ for (i in 1:NROW(unique_years)) {
 	names(hold_predictions_and_coords_rf) <- c("truth", "predict_rf", "latitude", "longitude")
 		
 	#Write as csv
-	write.table(hold_predictions_and_coords_rf, file=paste0("RF_pred_", unique_years[i],".csv"), sep=",", row.names = FALSE) 
+	write.table(hold_predictions_and_coords_rf, file=file.path(predictions_dir, paste0("RF_pred_", unique_years[i],".csv")), sep=",", row.names = FALSE) 
 
 	print("RF model run")
 	print(i)
@@ -165,8 +166,8 @@ for (i in 1:NROW(unique_years)) {
 #### ENSEMBLE MODELS  ####
 ##########################
 
-folder_brt <-  paste0(here("results"), "/") #Folder with BRT predictions 
-folder_rf   <- paste0(here("results"), "/") #Folder with RF predictions
+folder_brt <-  paste0(predictions_dir, "/") #Folder with BRT predictions 
+folder_rf   <- paste0(predictions_dir, "/") #Folder with RF predictions
 List_of_years <- unique_years
 
 #Define variable to hold AUC of ensemble models
@@ -189,10 +190,10 @@ ensemble_AUC_hold <- c()
 	names(hold_predictions_and_coords_ensemble) <- c("truth", "predict_ensemble", "latitude", "longitude")
 		
 	#Write as csv
-	write.table(hold_predictions_and_coords_ensemble, file=paste0("Ensemble_pred_", List_of_years[i],".csv"), sep=",", row.names = FALSE) #Save as '.csv'
+	write.table(hold_predictions_and_coords_ensemble, file=file.path(predictions_dir, paste0("Ensemble_pred_", List_of_years[i],".csv")), sep=",", row.names = FALSE) #Save as '.csv'
 }
 
-#View the AUC values for each model in the console
-brt_AUC_hold
-rf_AUC_hold
-ensemble_AUC_hold
+#AUC of each model for each held-out year: save and show in the console
+AUC_table <- data.frame(year = unique_years, brt = as.numeric(brt_AUC_hold), rf = as.numeric(rf_AUC_hold), ensemble = as.numeric(ensemble_AUC_hold))
+write.csv(AUC_table, file.path(predictions_dir, "AUC.csv"), row.names = FALSE)
+print(AUC_table, digits = 3)

@@ -4,15 +4,15 @@
 rm(list = ls())
 #Load libraries
 library(here) #Paths are relative to the project root
+source(here("config.R")) #Species, file names and settings
 
-power_dir <- Sys.getenv("POWER_DIR", "data/power")
-if (!grepl("^([A-Za-z]:)?[/\\]", power_dir)) power_dir <- here(power_dir) #relative paths are relative to the project root
+power_dir <- from_root(power_dir) #from config.R
 
 #Load dataset of observations and temporal pseudo-absences to use for feature extraction
-event_data <- read.table(here("results", "C_tubaeformis_no_spacetime_duplicates_and_spatial_bias_downsampled_prepared_for_features_extraction.csv"), header=TRUE, sep = ",")
+event_data <- read.table(from_root(files$prepared), header=TRUE, sep = ",")
 
 #Define name of file that stores results
-file_to_save <- here("results", "Extracted_features_POWER_C_tubaeformis_no_spacetime_duplicates_and_spatial_bias_downsampled.csv")
+file_to_save <- from_root(files$features)
 
 #Sort by date, as in Script 6
 event_data$dates <- as.Date(sprintf("%d-%02d-%02d", event_data$year, event_data$month, event_data$day))

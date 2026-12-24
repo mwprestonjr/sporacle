@@ -2,19 +2,19 @@
 rm(list = ls())
 #Load libraries
 library(here) #Paths are relative to the project root
+source(here("config.R")) #Species, file names and settings
 library(parallel)
 library(raster)
 library(terra)
-terraOptions(tempdir=tempdir(), verbose=FALSE, memfrac=0.3, steps = 55) #Ensure sufficient diskspace plus memory for temporary files
+terraOptions(tempdir=tempdir(), verbose=FALSE, memfrac=terra_memfrac, steps = 55) #Ensure sufficient diskspace plus memory for temporary files
 library(gtools)
 library(lubridate)
 
 #Folder with daily ERA5 weather rasters (subfolders Tmean, Tmin, Tmax, Precip, Wind, Snow)
-era5_dir <- Sys.getenv("ERA5_DIR", "data/era5")
-if (!grepl("^([A-Za-z]:)?[/\\]", era5_dir)) era5_dir <- here(era5_dir) #relative paths are relative to the project root
+era5_dir <- from_root(era5_dir) #from config.R
 
 #Set random seed
-set.seed(0)
+set.seed(seed)
 
 #Set geographic extent of interest to use for raster cropping - optional
 #geo_extent <- as(extent(-180, 180, 0, 80), 'SpatialPolygons')
@@ -22,16 +22,15 @@ set.seed(0)
 
 
 #Load  dataset of observations and temporal pseudo-absences to use for feature extraction
-setwd(here("results"))
-event_data <- read.table("C_tubaeformis_no_spacetime_duplicates_and_spatial_bias_downsampled_prepared_for_features_extraction.csv", header=TRUE, sep = ",")
+event_data <- read.table(from_root(files$prepared), header=TRUE, sep = ",")
 
 #Define name of file that stores results
-file_to_save <- "Extracted_features_C_tubaeformis_no_spacetime_duplicates_and_spatial_bias_downsampled.csv"
+file_to_save <- from_root(files$features)
 ##Set Parameters End-
 
 #Detect and set number of cpu cores to use - define with caution!
 Cores_available <- detectCores()
-Cores_use <- max(1, Cores_available - 8) 
+Cores_use <- max(1, Cores_available - cores_reserved) 
 
 #Sort by date
 cols.sort <- c('year' , 'month', 'day')
@@ -40,7 +39,7 @@ event_data_ordered <- event_data[order(as.Date(event_data$dates, format="%Y-%m-%
 #End sorting
 
 #Add unique identifier of day of event.  In ERA5 we used day 2014-01-01 (first day of raster data collected) as id = 1 - Should be changed accordingly for GFS data (first day 2015-01-15)
-event_data_ordered$day_id <- as.numeric((as.Date(event_data_ordered$dates, format="%Y-%m-%d") - as.Date("2014-01-01") + 1))
+event_data_ordered$day_id <- as.numeric((as.Date(event_data_ordered$dates, format="%Y-%m-%d") - as.Date(era5_first_day) + 1))
 
 #Unique indices of days to calculate
 ids_to_calc <- unique(event_data_ordered$day_id)

@@ -2,9 +2,10 @@
 rm(list = ls())
 #Load libraries
 library(here) #Paths are relative to the project root
+source(here("config.R")) #Species, file names and settings
 
 #Save plots to figures/ when run with Rscript (otherwise R writes Rplots.pdf to the working directory)
-if (!interactive()) { dir.create(here("figures"), showWarnings = FALSE); pdf(here("figures", "Sc3.pdf")) }
+if (!interactive()) { dir.create(here("figures"), showWarnings = FALSE); pdf(figure_file("Sc3")) }
 
 library(raster) 
 library(maps) #world outline for visual checks (replaces maptools, archived on CRAN)
@@ -12,19 +13,17 @@ library(sp)
 library(lubridate)
 
 #Folder with daily ERA5 weather rasters (subfolders Tmean, Tmin, Tmax, Precip, Wind, Snow)
-era5_dir <- Sys.getenv("ERA5_DIR", "data/era5")
-if (!grepl("^([A-Za-z]:)?[/\\]", era5_dir)) era5_dir <- here(era5_dir) #relative paths are relative to the project root
+era5_dir <- from_root(era5_dir) #from config.R
 
 #Set random seed
-set.seed(0) 
+set.seed(seed) 
 
 #Load bechmarck observation data
 #Expected headers: "ID", "Species",	"latitude",	"longitude", "day", "month", "year"
-setwd(here("data"))
-benchmark_data <- read.table("0_Pinus_cleaned.csv", header=TRUE, sep = ",")
+benchmark_data <- read.table(from_root(benchmark_file), header=TRUE, sep = ",")
 
 #Load reference 250x250km grid
-reference_shape <- shapefile(here("data", "reference_250km_grid/Grid_250km.shp"))
+reference_shape <- shapefile(from_root(grid_250km_file))
 
 #Plot for visual checking - optional
 plot(reference_shape)
@@ -32,7 +31,7 @@ map("world", add=TRUE)
 points(benchmark_data$longitude, benchmark_data$latitude, pch =19, col ='blue')
 
 #Drop benchmark taxa records from Southern Hemisphere - to match spatial distribution of event data.
-benchmark_data <- subset(benchmark_data, latitude > 0)
+benchmark_data <- subset(benchmark_data, latitude > benchmark_min_latitude)
 
 #Create spatial points from benchmark observation data
 #Remove records having the same coordinates, spp name, and date. This is done after rounding to 0.001deg resolution (~100m). 
@@ -59,7 +58,7 @@ bench_sums_per_cell <- aggregate(benchmark_data_no_duplicates$count, by=list(ben
 #Measure quartiles, interquartile range and number of records for upper outliers
 quartiles <- quantile(bench_sums_per_cell$x, probs=c(.25, .75))
 IQR <- IQR(bench_sums_per_cell$x)
-Upper <- round(quartiles[2] + 1.5*IQR)
+Upper <- round(quartiles[2] + outlier_iqr_multiplier*IQR)
 
 #Isolate IDs with records higher than threshold
 Ids_for_sampling <- subset(bench_sums_per_cell, x > Upper, select=c(Group.1, x))
@@ -81,7 +80,7 @@ event_data_base <- benchmark_data_no_duplicates[ ! benchmark_data_no_duplicates$
 benchmark_no_duplicates_unbiased <- rbind(event_data_base, store_results)
 
 #Save duplicates free and spatially unbiased data for calibration of logistic regression (optional)
-write.table(benchmark_no_duplicates_unbiased, file="Benchmark_taxa_no_duplicates_and_spatial_bias_corrected.csv", sep=",", row.names = FALSE)
+write.table(benchmark_no_duplicates_unbiased, file=from_root(files$benchmark_corrected), sep=",", row.names = FALSE)
 
 #Prepare data to use in GLM and create 'contrast' records composed of same geographical points but random dates
 #Make date field
@@ -91,7 +90,7 @@ benchmark_no_duplicates_unbiased$Dependent <- 1
 
 #Create duplicate data having randomly assigned dates within the same temporal period
 Double_set <- benchmark_no_duplicates_unbiased
-Double_set$date <- sample(seq(as.Date('2015/01/01'), as.Date('2021/12/31'), by="day"),  NROW(benchmark_no_duplicates_unbiased), replace = TRUE)
+Double_set$date <- sample(seq(as.Date(benchmark_random_dates[1]), as.Date(benchmark_random_dates[2]), by="day"),  NROW(benchmark_no_duplicates_unbiased), replace = TRUE)
 #Add 'dependent' variable
 Double_set$Dependent <- 0
 
@@ -151,16 +150,14 @@ for (i in 1:NROW(list_of_dates_to_extract)) {
 Calibration_data_weather <- cbind(Calibration_data, store_results_weather)
 
 #Export to csv (for later reuse, if necessary)
-setwd(here("data"))
-write.table(Calibration_data_weather, file="Benchmark_taxa_with_predictors_of_observation_effort.csv", sep=",", row.names = FALSE)
+write.table(Calibration_data_weather, file=from_root(files$benchmark_predictors), sep=",", row.names = FALSE)
 
 
 ######################
 ## Run binomial GLM ##
 ######################
 #Load data from disk (if necessary)
-setwd(here("data"))
-Benchmark_preds <- read.csv("Benchmark_taxa_with_predictors_of_observation_effort.csv")
+Benchmark_preds <- read.csv(from_root(files$benchmark_predictors))
 
 #Calibrate the GLM
 Bench_log <- glm(Dependent ~ weekday+monthname+tmean+precip+wind, data = Benchmark_preds, family = "binomial")

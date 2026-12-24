@@ -1,24 +1,24 @@
 #Script 2. Remove spatial bias by downsampling number of recods in upper outlier regions in terms of number of event records. 
 #Load libraries
 library(here) #Paths are relative to the project root
+source(here("config.R")) #Species, file names and settings
 
 #Save plots to figures/ when run with Rscript (otherwise R writes Rplots.pdf to the working directory)
-if (!interactive()) { dir.create(here("figures"), showWarnings = FALSE); pdf(here("figures", "Sc2.pdf")) }
+if (!interactive()) { dir.create(here("figures"), showWarnings = FALSE); pdf(figure_file("Sc2")) }
 
 library(raster) 
 library(maps) #world outline for visual checks (replaces maptools, archived on CRAN)
 library(sp)
 
 #Set random seed
-set.seed(0) 
+set.seed(seed) 
 
 #Load event observation data
 #Expected headers: "ID", "Species",	"latitude",	"longitude", "day", "month", "year"
-setwd(here("results"))
-event_data <- read.table("C_tubaeformis_no_spacetime_duplicates.csv", header=TRUE, sep = ",")
+event_data <- read.table(from_root(files$dedup), header=TRUE, sep = ",")
 
 #Load reference 250x250km grid in shapefile format
-reference_shape <- shapefile(here("data", "reference_250km_grid/Grid_250km.shp"))
+reference_shape <- shapefile(from_root(grid_250km_file))
 
 #Plot for visual checking
 plot(reference_shape)
@@ -42,7 +42,7 @@ sums_per_cell <- aggregate(event_data$count, by=list(event_data$CELLID), FUN=sum
 #Measure quartiles, interquartile range and number of records for upper outliers
 quartiles <- quantile(sums_per_cell$x, probs=c(.25, .75))
 IQR <- IQR(sums_per_cell$x)
-Upper <- round(quartiles[2] + 1.5*IQR)
+Upper <- round(quartiles[2] + outlier_iqr_multiplier*IQR)
 
 
 #Identify IDs with records higher than threshold
@@ -63,7 +63,7 @@ event_data_base <- event_data[ ! event_data$CELLID %in% Ids_for_sampling$Group.1
 event_data_balanced <- rbind(event_data_base, store_results)
 
 #Save event data with downsampling of 'oversampled' areas
-write.table(event_data_balanced, file="C_tubaeformis_no_spacetime_duplicates_and_spatial_bias_downsampled.csv", sep=",", row.names = FALSE)
+write.table(event_data_balanced, file=from_root(files$spatial), sep=",", row.names = FALSE)
 
 
 

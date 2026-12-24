@@ -2,24 +2,24 @@
 rm(list = ls())
 #Load libraries
 library(here) #Paths are relative to the project root
+source(here("config.R")) #Species, file names and settings
 library(lubridate)
 
 #Set random seed
-set.seed(0) 
+set.seed(seed) 
 
 #Load bechmarck observation data
 #Expected headers: "ID", "Species",	"latitude",	"longitude", "day", "month", "year"
-setwd(here("results"))
 
-event_data <- read.table("C_tubaeformis_no_spacetime_duplicates_and_spatial_bias_downsampled.csv", header=TRUE, sep = ",") #Could be instead the datasets with temporal bias removal.
+event_data <- read.table(from_root(files$sc5_input), header=TRUE, sep = ",") #Spatially or also temporally corrected records, per use_temporal_correction in config.R
 
 #Generate records having random dates and coordinates of observation records to represent available weather conditions
 for (i in 1:NROW(event_data)) {
-	#Generate 12 random dates per record
+	#Generate n_pseudo_absences (config.R) random dates per record
 	event_record <-  event_data[i,]
 	start_date <- paste0(event_record$year,'/01/01')
 	end_date <- paste0(event_record$year,'/12/31')
-	random_days_in_year <- sample(seq(as.Date(start_date), as.Date(end_date), by="day"),  12)
+	random_days_in_year <- sample(seq(as.Date(start_date), as.Date(end_date), by="day"),  n_pseudo_absences)
 	random_days_as_rows <- data.frame(random_days_in_year)
 
 	#Add same coordinates
@@ -49,5 +49,5 @@ colnames(store_random_days) <- c('latitude', 'longitude' , 'day', 'month', 'year
 Events_and_random_dates <- rbind(event_data_fields, store_random_days)
 
 #Save the joint data 
-write.table(Events_and_random_dates, file="C_tubaeformis_no_spacetime_duplicates_and_spatial_bias_downsampled_prepared_for_features_extraction.csv", sep=",", row.names = FALSE)
+write.table(Events_and_random_dates, file=from_root(files$prepared), sep=",", row.names = FALSE)
 
