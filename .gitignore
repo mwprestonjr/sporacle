@@ -1,0 +1,15 @@
+# Generated outputs
+results/*
+!results/.gitkeep
+figures/
+Rplots.pdf
+
+# AgERA5 weather rasters (large, downloaded separately)
+data/era5/
+
+# NASA POWER point weather cache (downloaded by make weather)
+data/power/
+
+.Rhistory
+.RData
+.Rproj.user/

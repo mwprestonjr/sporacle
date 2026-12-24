@@ -1,0 +1,23 @@
+# Conda environment for Sporacle.
+#   conda env create -f environment.yml
+#   conda activate sporacle
+#   make install    # adds the CRAN-only packages listed in cran-packages.txt
+name: sporacle
+channels:
+  - conda-forge
+  - nodefaults
+dependencies:
+  - r-base=4.6
+  - make
+  - r-here          # project-relative paths
+  - r-sp
+  - r-gtools
+  - r-lubridate
+  - r-randomforest
+  - r-gbm           # used by dismo::gbm.step
+  - r-caret
+  - r-proc
+  - r-maps          # world outline in visual-check plots
+  # Not listed here: raster, terra and dismo (conda-forge's Windows builds stop
+  # at R 4.1) and phenesse (not on conda-forge). They are installed from CRAN by
+  # `make install`; see cran-packages.txt.

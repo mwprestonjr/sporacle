@@ -1,15 +1,20 @@
 #Script 4. Remove temporal bias by inverse sampling of observation effort from benchmark taxa
 #Load libraries
+library(here) #Paths are relative to the project root
 library(raster) 
-library(maptools)
+library(maps) #world outline for visual checks (replaces maptools, archived on CRAN)
 library(lubridate)
+
+#Folder with daily ERA5 weather rasters (subfolders Tmean, Tmin, Tmax, Precip, Wind, Snow)
+era5_dir <- Sys.getenv("ERA5_DIR", "data/era5")
+if (!grepl("^([A-Za-z]:)?[/\\]", era5_dir)) era5_dir <- here(era5_dir) #relative paths are relative to the project root
 
 #Set random seed
 set.seed(0) 
 
 #Load observation data
 #Expected headers: "ID", "Species",	"latitude",	"longitude", "day", "month", "year"
-setwd(".../Code_Data_Share/Data_deposit")
+setwd(here("results"))
 event_data <- read.table("C_tubaeformis_no_spacetime_duplicates_and_spatial_bias_downsampled.csv", header=TRUE, sep = ",")
 
 #Add weekday and monthname
@@ -27,15 +32,15 @@ for (i in 1:NROW(list_of_dates_to_extract)) {
 			
 	#Load corresponding weather rasters (note sufix of file name matches date of record)
 	#Temperature
-	setwd(".../Tmean")
+	setwd(file.path(era5_dir, "Tmean"))
 	raster_temp <- raster(paste0("ERA5AG_tmean_", date_as_string,".tif"))
 				
 	#Precipitation
-	setwd(".../Precip")
+	setwd(file.path(era5_dir, "Precip"))
 	raster_precip <- raster(paste0("ERA5AG_Precip_", date_as_string,".tif"))
 
 	#Wind
-	setwd(".../Wind")
+	setwd(file.path(era5_dir, "Wind"))
 	raster_wind <- raster(paste0("ERA5AG_wind_", date_as_string,".tif"))
 
 	#Stack the three
@@ -82,5 +87,5 @@ for (i in 1:NROW(list_of_gridIDS)) {
 }
 
 #Save data after removal of temporal recording effort removal
-setwd(".../Code_Data_Share/Data_deposit")
+setwd(here("results"))
 write.table(selected_data, file="C_tubaeformis_no_spacetime_duplicates_and_spatial_bias_downsampled_and_temporal_bias_corrected.csv", sep=",", row.names = FALSE)

@@ -1,6 +1,7 @@
 #Script 5. Generate table to use for feature extraction
 rm(list = ls())
 #Load libraries
+library(here) #Paths are relative to the project root
 library(lubridate)
 
 #Set random seed
@@ -8,7 +9,7 @@ set.seed(0)
 
 #Load bechmarck observation data
 #Expected headers: "ID", "Species",	"latitude",	"longitude", "day", "month", "year"
-setwd(".../Code_Data_Share/Data_deposit")
+setwd(here("results"))
 
 event_data <- read.table("C_tubaeformis_no_spacetime_duplicates_and_spatial_bias_downsampled.csv", header=TRUE, sep = ",") #Could be instead the datasets with temporal bias removal.
 

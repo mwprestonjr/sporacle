@@ -1,8 +1,12 @@
 #Script 8B. P. japonica model evaluation in Italy
 rm(list = ls())
 #Load libraries
-library(maptools)
-data(wrld_simpl) #from 'maptools'
+library(here) #Paths are relative to the project root
+
+#Save plots to figures/ when run with Rscript (otherwise R writes Rplots.pdf to the working directory)
+if (!interactive()) { dir.create(here("figures"), showWarnings = FALSE); pdf(here("figures", "Sc8B.pdf")) }
+
+library(maps) #world outline for visual checks (replaces maptools, archived on CRAN)
 library(raster)
 library(caret)
 library(dismo)
@@ -11,7 +15,7 @@ library(lubridate)
 #Aim: isolate observations in region of validation and extract continuous features in locations of observations, for full-year prediction. Here is used Lombardia, Italy and P. japonica data.
 
 #Load initial observation data (withouth spatial or temporal corrections) to identify regions of occurrence
-setwd(".../Code_Data_Share/Data")
+setwd(here("data"))
 Pjaponica_events  <- read.table("0_Pjaponica_visually_checked_but_no_automated_cleaning.csv", header=TRUE, sep = ",")
 
 #Plot records over map for visual checking 
@@ -36,7 +40,7 @@ italy_event_data <- subset(Pjaponica_events, italy == "Italy")
 italy_event_data <- subset(italy_event_data,longitude < 9.5)
 
 #View global
-plot(wrld_simpl)
+map("world")
 points(italy_event_data$longitude, italy_event_data$latitude, pch =19, col ='red')
 
 #View country
@@ -45,7 +49,7 @@ points(italy_event_data$longitude, italy_event_data$latitude, pch =19, col ='red
 
 #Identify matching raster cels to use for extraction of continuous features
 #Load raster to use as spatial reference
-reference_raster <- raster(".../Code_Data_Share/Data/Example_reference_raster_025deg_resolution.tif") 
+reference_raster <- raster(here("data", "Example_reference_raster_025deg_resolution.tif")) 
 
 #Create raster files having longitude and latitude values of grid cells in reference raster 
 lon <- init(reference_raster, 'x')
@@ -95,7 +99,7 @@ store_days$all_days_in_year <- NULL
 store_days$Species <- "Pjaponica_Italy_for_continuous_extraction"
 
 #Save data set and use it in the feature extraction script.
-setwd(".../Code_Data_Share/Data_deposit")
+setwd(here("results"))
 write.table(store_days, file="Pjaponica_for_continuous_feature_extraction_italy_2019_2021.csv", sep=",", row.names = FALSE)
 
 
@@ -104,8 +108,7 @@ write.table(store_days, file="Pjaponica_for_continuous_feature_extraction_italy_
 #######################################################################
 rm(list = ls())
 #Load libraries
-library(maptools)
-data(wrld_simpl) #from 'maptools'
+library(maps) #world outline for visual checks (replaces maptools, archived on CRAN)
 library(raster)
 library(caret)
 library(dismo)
@@ -113,7 +116,7 @@ library(lubridate)
 library(randomForest)
 
 #Load dataset with extracted features
-setwd(".../Code_Data_Share/Data_deposit")
+setwd(here("results"))
 Pjaponica_spatiotemporal_corrected  <- read.table("...csv", header=TRUE, sep = ",")
 
 #Get map of Italy 
@@ -131,7 +134,7 @@ Pjaponica_spatiotemporal_corrected$italy <- Spatial_intersect$NAME_0
 
 #Subset of all except Italy
 not_italy_feature_data <- Pjaponica_spatiotemporal_corrected[is.na(Pjaponica_spatiotemporal_corrected$italy),]
-plot(wrld_simpl)
+map("world")
 points(not_italy_feature_data$longitude, not_italy_feature_data$latitude, pch =19, col ='red')
 
 #Check number of records
@@ -202,7 +205,7 @@ Pjaponica_continuous_features_italy_subset_year <- subset(Pjaponica_continuous_f
 group_mean <- aggregate(ensemble ~ Julian_day, data = Pjaponica_continuous_features_italy_subset_year, mean) 
 		
 #Load Pjaponica observations - withouth spatial or temporal corrections, i.e., raw records
-setwd(".../Code_Data_Share/Data")
+setwd(here("data"))
 Pjaponica_events  <- read.table("0_Pjaponica_visually_checked_but_no_automated_cleaning.csv", header=TRUE, sep = ",")
 
 #Plot records over map for visual checking 

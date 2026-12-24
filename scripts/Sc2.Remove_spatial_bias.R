@@ -1,7 +1,12 @@
 #Script 2. Remove spatial bias by downsampling number of recods in upper outlier regions in terms of number of event records. 
 #Load libraries
+library(here) #Paths are relative to the project root
+
+#Save plots to figures/ when run with Rscript (otherwise R writes Rplots.pdf to the working directory)
+if (!interactive()) { dir.create(here("figures"), showWarnings = FALSE); pdf(here("figures", "Sc2.pdf")) }
+
 library(raster) 
-library(maptools)
+library(maps) #world outline for visual checks (replaces maptools, archived on CRAN)
 library(sp)
 
 #Set random seed
@@ -9,16 +14,15 @@ set.seed(0)
 
 #Load event observation data
 #Expected headers: "ID", "Species",	"latitude",	"longitude", "day", "month", "year"
-setwd(".../Code_Data_Share/Data_deposit")
+setwd(here("results"))
 event_data <- read.table("C_tubaeformis_no_spacetime_duplicates.csv", header=TRUE, sep = ",")
 
 #Load reference 250x250km grid in shapefile format
-reference_shape <- shapefile(".../Code_Data_Share/Data/reference_250km_grid/Grid_250km.shp")
+reference_shape <- shapefile(here("data", "reference_250km_grid/Grid_250km.shp"))
 
 #Plot for visual checking
 plot(reference_shape)
-data(wrld_simpl)
-plot(wrld_simpl, add=TRUE)
+map("world", add=TRUE)
 points(event_data$longitude, event_data$latitude, pch =19, col ='red')
 
 #Create spatial points from event observation data

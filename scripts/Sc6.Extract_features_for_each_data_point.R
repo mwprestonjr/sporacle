@@ -1,12 +1,17 @@
 #Script 6. Extract features (predictors) for each data point
 rm(list = ls())
 #Load libraries
+library(here) #Paths are relative to the project root
 library(parallel)
 library(raster)
 library(terra)
-terraOptions(tempdir="C:/Temp", verbose=FALSE, memfrac=0.3, steps = 55) #Ensure sufficient diskspace plus memory for temporary files
+terraOptions(tempdir=tempdir(), verbose=FALSE, memfrac=0.3, steps = 55) #Ensure sufficient diskspace plus memory for temporary files
 library(gtools)
 library(lubridate)
+
+#Folder with daily ERA5 weather rasters (subfolders Tmean, Tmin, Tmax, Precip, Wind, Snow)
+era5_dir <- Sys.getenv("ERA5_DIR", "data/era5")
+if (!grepl("^([A-Za-z]:)?[/\\]", era5_dir)) era5_dir <- here(era5_dir) #relative paths are relative to the project root
 
 #Set random seed
 set.seed(0)
@@ -17,7 +22,7 @@ set.seed(0)
 
 
 #Load  dataset of observations and temporal pseudo-absences to use for feature extraction
-setwd(".../Code_Data_Share/Data_deposit")
+setwd(here("results"))
 event_data <- read.table("C_tubaeformis_no_spacetime_duplicates_and_spatial_bias_downsampled_prepared_for_features_extraction.csv", header=TRUE, sep = ",")
 
 #Define name of file that stores results
@@ -26,7 +31,7 @@ file_to_save <- "Extracted_features_C_tubaeformis_no_spacetime_duplicates_and_sp
 
 #Detect and set number of cpu cores to use - define with caution!
 Cores_available <- detectCores()
-Cores_use <- Cores_available - 8 
+Cores_use <- max(1, Cores_available - 8) 
 
 #Sort by date
 cols.sort <- c('year' , 'month', 'day')
@@ -65,7 +70,7 @@ round_df <- function(x, digits) {
 {#SPECIFIC FOR MEAN TEMPERATURE
 #/-------------------------------------
 ##Location of daily rasters
-loc_tmp_avg <- ".../Tmean"
+loc_tmp_avg <- file.path(era5_dir, "Tmean")
 #Set some starting parameters
 		list_daily_rasters_Tp <- list.files(path=loc_tmp_avg, pattern =".tif$", full.names=TRUE)
 		list_daily_rasters_Tp <- mixedsort(list_daily_rasters_Tp, na.last=TRUE) #From gtools sort numericaly. File names should be given accordingly (e.g., Tmean_yyyymmdd)
@@ -238,7 +243,7 @@ for (i in 1:NROW(ids_to_calc)){ #one iteration per unique id
 {#SPECIFICS FOR PRECIPITATION
 #/-------------------------------------
 ##Location of daily rasters
-loc_precip <- ".../precip"
+loc_precip <- file.path(era5_dir, "Precip")
 #Set some starting parameters
 		list_daily_rasters_Pre <- list.files(path=loc_precip, pattern =".tif$", full.names=TRUE)
 		list_daily_rasters_Pre <- mixedsort(list_daily_rasters_Pre, na.last=TRUE) #From gtools sort numericaly. File names should be given accordingly (e.g., Pre_yyyymmdd)
@@ -315,7 +320,7 @@ for (i in 1:NROW(ids_to_calc)){ #one iteration per unique id
 {#SPECIFIC FOR MINIMUM TEMPERATURE
 #/-------------------------------------
 ##Location of daily rasters
-loc_mit <- ".../Tmin"
+loc_mit <- file.path(era5_dir, "Tmin")
 #Set some starting parameters
 		list_daily_rasters_Mit <- list.files(path=loc_mit, pattern =".tif$", full.names=TRUE)
 		list_daily_rasters_Mit <- mixedsort(list_daily_rasters_Mit, na.last=TRUE) #From gtools sort numericaly. File names should be given accordingly (e.g., Tmin_yyyymmdd)
@@ -374,7 +379,7 @@ for (i in 1:NROW(ids_to_calc)){ #One iteration per unique id
 {#SPECIFIC FOR MAXIMUM TEMPERATURE
 #/-------------------------------------
 ##Location of daily rasters
-loc_mat <- ".../Tmax"
+loc_mat <- file.path(era5_dir, "Tmax")
 #Set some starting parameters
 		list_daily_rasters_Mat <- list.files(path=loc_mat, pattern =".tif$", full.names=TRUE)
 		list_daily_rasters_Mat <- mixedsort(list_daily_rasters_Mat, na.last=TRUE) #from gtools sort numericaly. File names should be given accordingly (e.g., Tmax_yyyymmdd)
@@ -433,7 +438,7 @@ loc_mat <- ".../Tmax"
 {#SPECIFIC FOR WIND
 #/-------------------
 ##Location of daily rasters
-loc_wind <- ".../Wind"
+loc_wind <- file.path(era5_dir, "Wind")
 #Set some starting parameters
 		list_daily_rasters_wind <- list.files(path=loc_wind, pattern =".tif$", full.names=TRUE)
 		list_daily_rasters_wind <- mixedsort(list_daily_rasters_wind, na.last=TRUE) #From gtools sort numericaly.File names should be given accordingly (e.g., Wind_yyyymmdd)
@@ -490,7 +495,7 @@ for (i in 1:NROW(ids_to_calc)){ #One iteration per unique id
 {#SPECIFIC FOR SNOWC
 #/-------------------
 ##Location of daily rasters
-loc_snow <- ".../Snow"
+loc_snow <- file.path(era5_dir, "Snow")
 #Set some starting parameters
 		list_daily_rasters_snow <- list.files(path=loc_snow, pattern =".tif$", full.names=TRUE)
 		list_daily_rasters_snow <- mixedsort(list_daily_rasters_snow, na.last=TRUE) #From gtools sort numericaly. File names should be given accordingly (e.g., Snow_yyyymmdd)

@@ -1,26 +1,34 @@
 #Script 3. Uncover temporal patterns of observation effort based on benchmark taxa
 rm(list = ls())
 #Load libraries
+library(here) #Paths are relative to the project root
+
+#Save plots to figures/ when run with Rscript (otherwise R writes Rplots.pdf to the working directory)
+if (!interactive()) { dir.create(here("figures"), showWarnings = FALSE); pdf(here("figures", "Sc3.pdf")) }
+
 library(raster) 
-library(maptools)
+library(maps) #world outline for visual checks (replaces maptools, archived on CRAN)
 library(sp)
 library(lubridate)
+
+#Folder with daily ERA5 weather rasters (subfolders Tmean, Tmin, Tmax, Precip, Wind, Snow)
+era5_dir <- Sys.getenv("ERA5_DIR", "data/era5")
+if (!grepl("^([A-Za-z]:)?[/\\]", era5_dir)) era5_dir <- here(era5_dir) #relative paths are relative to the project root
 
 #Set random seed
 set.seed(0) 
 
 #Load bechmarck observation data
 #Expected headers: "ID", "Species",	"latitude",	"longitude", "day", "month", "year"
-setwd(".../Code_Data_Share/Data")
+setwd(here("data"))
 benchmark_data <- read.table("0_Pinus_cleaned.csv", header=TRUE, sep = ",")
 
 #Load reference 250x250km grid
-reference_shape <- shapefile(".../Code_Data_Share/Data/reference_250km_grid/Grid_250km.shp")
+reference_shape <- shapefile(here("data", "reference_250km_grid/Grid_250km.shp"))
 
 #Plot for visual checking - optional
 plot(reference_shape)
-data(wrld_simpl) #from 'maptools'
-plot(wrld_simpl, add=TRUE)
+map("world", add=TRUE)
 points(benchmark_data$longitude, benchmark_data$latitude, pch =19, col ='blue')
 
 #Drop benchmark taxa records from Southern Hemisphere - to match spatial distribution of event data.
@@ -73,7 +81,7 @@ event_data_base <- benchmark_data_no_duplicates[ ! benchmark_data_no_duplicates$
 benchmark_no_duplicates_unbiased <- rbind(event_data_base, store_results)
 
 #Save duplicates free and spatially unbiased data for calibration of logistic regression (optional)
-write.table(event_data_balanced, file="Benchmark_taxa_no_duplicates_and_spatial_bias_corrected.csv", sep=",", row.names = FALSE)
+write.table(benchmark_no_duplicates_unbiased, file="Benchmark_taxa_no_duplicates_and_spatial_bias_corrected.csv", sep=",", row.names = FALSE)
 
 #Prepare data to use in GLM and create 'contrast' records composed of same geographical points but random dates
 #Make date field
@@ -112,15 +120,15 @@ for (i in 1:NROW(list_of_dates_to_extract)) {
 			
 	#Load corresponding weather rasters (note: sufix of file name matches date of record)
 	#Temperature
-	setwd(".../Tmean")
+	setwd(file.path(era5_dir, "Tmean"))
 	raster_temp <- raster(paste0("ERA5AG_tmean_", date_as_string,".tif"))
 			
 	#Precipitation
-	setwd(".../Precip")
+	setwd(file.path(era5_dir, "Precip"))
 	raster_precip <- raster(paste0("ERA5AG_Precip_", date_as_string,".tif"))
 
 	#Wind
-	setwd(".../Wind")
+	setwd(file.path(era5_dir, "Wind"))
 	raster_wind <- raster(paste0("ERA5AG_wind_", date_as_string,".tif"))
 			
 	#Stack the three
@@ -143,7 +151,7 @@ for (i in 1:NROW(list_of_dates_to_extract)) {
 Calibration_data_weather <- cbind(Calibration_data, store_results_weather)
 
 #Export to csv (for later reuse, if necessary)
-setwd(".../Code_Data_Share/Data")
+setwd(here("data"))
 write.table(Calibration_data_weather, file="Benchmark_taxa_with_predictors_of_observation_effort.csv", sep=",", row.names = FALSE)
 
 
@@ -151,7 +159,7 @@ write.table(Calibration_data_weather, file="Benchmark_taxa_with_predictors_of_ob
 ## Run binomial GLM ##
 ######################
 #Load data from disk (if necessary)
-setwd(".../Code_Data_Share/Data")
+setwd(here("data"))
 Benchmark_preds <- read.csv("Benchmark_taxa_with_predictors_of_observation_effort.csv")
 
 #Calibrate the GLM

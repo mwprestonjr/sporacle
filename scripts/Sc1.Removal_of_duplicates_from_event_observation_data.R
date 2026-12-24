@@ -1,10 +1,15 @@
 #Script 1. Exclude duplicate event records in both space (grid cell) and day of recording
 #Load libraries
+library(here) #Paths are relative to the project root
+
+#Save plots to figures/ when run with Rscript (otherwise R writes Rplots.pdf to the working directory)
+if (!interactive()) { dir.create(here("figures"), showWarnings = FALSE); pdf(here("figures", "Sc1.pdf")) }
+
 library(raster) 
-library(maptools)
+library(maps) #world outline for visual checks (replaces maptools, archived on CRAN)
 
 #Load raster to use as spatial reference (either for ERA5 or GFS)
-reference_raster <- raster(".../Code_Data_Share/Data/Example_reference_raster_025deg_resolution.tif") #.25deg resolution
+reference_raster <- raster(here("data", "Example_reference_raster_025deg_resolution.tif")) #.25deg resolution
 
 #Create raster files having longitude and latitude values of grid cells in reference raster 
 lon <- init(reference_raster, 'x')
@@ -15,7 +20,7 @@ lat <- init(reference_raster, 'y')
 
 #Load event observation data
 #Expected headers: "ID", "Species",	"latitude",	"longitude", "day", "month", "year"
-setwd(".../Code_Data_Share/Data")
+setwd(here("data"))
 event_data <- read.table("0_Ctubaeformis_visually_checked_but_no_automated_cleaning.csv", header=TRUE, sep = ",")
 
 
@@ -32,8 +37,7 @@ event_data$cellLat <- extract(lat, events_sp, method='simple')
 unique.ev.data <- event_data[!duplicated(event_data[c("day","month", "year", "cellLong", "cellLat")]),]
 
 #Plot kept record over map for visual checking 
-data(wrld_simpl)
-plot(wrld_simpl)
+map("world")
 points(unique.ev.data$cellLong, unique.ev.data$cellLat, pch =19, col ='red')
 
 #Compare number of events before and after removal of duplicates
@@ -41,5 +45,5 @@ NROW(event_data) #Before duplicates removal
 NROW(unique.ev.data) #After removal
 
 #Save event data without duplicates
-setwd(".../Code_Data_Share/Data_deposit")
+setwd(here("results"))
 write.table(unique.ev.data, file="C_tubaeformis_no_spacetime_duplicates.csv", sep=",", row.names = FALSE)

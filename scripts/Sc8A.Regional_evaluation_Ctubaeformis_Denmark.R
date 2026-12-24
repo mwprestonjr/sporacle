@@ -1,8 +1,12 @@
 #Script 8A. C. tubaeformis model evaluation in Denmark
 rm(list = ls())
 #Load libraries
-library(maptools)
-data(wrld_simpl) #from 'maptools'
+library(here) #Paths are relative to the project root
+
+#Save plots to figures/ when run with Rscript (otherwise R writes Rplots.pdf to the working directory)
+if (!interactive()) { dir.create(here("figures"), showWarnings = FALSE); pdf(here("figures", "Sc8A.pdf")) }
+
+library(maps) #world outline for visual checks (replaces maptools, archived on CRAN)
 library(raster)
 library(caret)
 library(dismo)
@@ -11,7 +15,7 @@ library(lubridate)
 #Aim: isolate observations in region of validation and extract continuous features in locations of observations, for full-year prediction. Here is used C. tubaeformis data in Denmark.
 
 #Load initial observation data (withouth spatial or temporal corrections) to identify regions of occurrence
-setwd(".../Code_Data_Share/Data")
+setwd(here("data"))
 Ctubaeformis_events  <- read.table("0_Ctubaeformis_visually_checked_but_no_automated_cleaning.csv", header=TRUE, sep = ",")
 
 
@@ -34,7 +38,7 @@ Ctubaeformis_events$denmark <- Spatial_intersect$NAME_0
 denmark_event_data <- subset(Ctubaeformis_events, denmark == "Denmark")
 
 #View global
-plot(wrld_simpl)
+map("world")
 points(denmark_event_data$longitude, denmark_event_data$latitude, pch =19, col ='red')
 
 #View country
@@ -43,7 +47,7 @@ points(denmark_event_data$longitude, denmark_event_data$latitude, pch =19, col =
 
 #Identify matching raster cels to use for extraction of continuous features
 #Load raster to use as spatial reference
-reference_raster <- raster(".../Code_Data_Share/Data/Example_reference_raster_025deg_resolution.tif") 
+reference_raster <- raster(here("data", "Example_reference_raster_025deg_resolution.tif")) 
 
 #Create raster files having longitude and latitude values of grid cells in reference raster 
 lon <- init(reference_raster, 'x')
@@ -92,7 +96,7 @@ store_days$all_days_in_year <- NULL
 store_days$Species <- "Ctubaeformis_Denmark_for_continuous_extraction"
 
 #Save data set and use it in the feature extraction script.
-setwd(".../Code_Data_Share/Data_deposit")
+setwd(here("results"))
 write.table(store_days, file="Ctubaeformis__for_continuous_feature_extraction_Denmark_2017_2021.csv", sep=",", row.names = FALSE)
 
 
@@ -102,8 +106,7 @@ write.table(store_days, file="Ctubaeformis__for_continuous_feature_extraction_De
 
 rm(list = ls())
 #Load libraries
-library(maptools)
-data(wrld_simpl) #from 'maptools'
+library(maps) #world outline for visual checks (replaces maptools, archived on CRAN)
 library(raster)
 library(caret)
 library(phenesse)
@@ -112,7 +115,7 @@ library(lubridate)
 library(randomForest)
 
 #Load dataset with extracted features
-setwd(".../Code_Data_Share/Data_deposit")
+setwd(here("results"))
 Ctubaeformis_spatiotemporal_corrected  <- read.table("...csv", header=TRUE, sep = ",")
 
 #Get map of Denmark
@@ -130,7 +133,7 @@ Ctubaeformis_spatiotemporal_corrected$denmark <- Spatial_intersect$NAME_0
 
 #Subset of all except Denmark
 not_denmark_feature_data <- Ctubaeformis_spatiotemporal_corrected[is.na(Ctubaeformis_spatiotemporal_corrected$denmark),]
-plot(wrld_simpl)
+map("world")
 points(not_denmark_feature_data$longitude, not_denmark_feature_data$latitude, pch =19, col ='red')
 
 #Check nb of records
@@ -207,7 +210,7 @@ group_mean_brt <- aggregate(brt ~ Julian_day, data = Ctubaeformis_continuous_fea
 group_mean_ensemble <- aggregate(ensemble ~ Julian_day, data = Ctubaeformis_continuous_features_denmark_subset_year, mean) 
 		
 #Load Ctubaeformis observations - withouth spatial or temporal corrections, i.e., raw records
-setwd(".../Code_Data_Share/Data")
+setwd(here("data"))
 Ctubaeformis_events  <- read.table("0_Ctubaeformis_visually_checked_but_no_automated_cleaning.csv", header=TRUE, sep = ",")
 
 #Plot records over map for visual checking 

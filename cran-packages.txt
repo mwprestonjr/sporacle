@@ -1,0 +1,7 @@
+# R packages installed from CRAN by `make install`, on top of the conda
+# environment in environment.yml. These have no current conda-forge build for
+# Windows (raster, terra, dismo) or none at all (phenesse).
+raster
+terra
+dismo
+phenesse

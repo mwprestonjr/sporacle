@@ -2,6 +2,11 @@
 rm(list = ls())
 
 #Load libraries
+library(here) #Paths are relative to the project root
+
+#Save plots to figures/ when run with Rscript (otherwise R writes Rplots.pdf to the working directory)
+if (!interactive()) { dir.create(here("figures"), showWarnings = FALSE); pdf(here("figures", "Sc7.pdf")) }
+
 library(randomForest)
 library(caret)
 library(dismo)
@@ -11,8 +16,10 @@ library(pROC)
 set.seed(0)
 
 #Load  file with extracted features
-setwd(".../Code_Data_Share/Data_deposit")
-event_and_predictors_data_all <- read.table("Extracted_features_C_tubaeformis_no_spacetime_duplicates_and_spatial_bias_downsampled.csv", header=TRUE, sep = ",")
+setwd(here("results"))
+#Features from Script 6 (AgERA5 rasters) by default; the Makefile sets FEATURES_FILE to the Script 6B (NASA POWER) output when WEATHER=power
+features_file <- Sys.getenv("FEATURES_FILE", "Extracted_features_C_tubaeformis_no_spacetime_duplicates_and_spatial_bias_downsampled.csv")
+event_and_predictors_data_all <- read.table(features_file, header=TRUE, sep = ",")
 
 which(is.na(event_and_predictors_data_all)) #Test for the presence of NAs (for visual inspection)
 
@@ -49,7 +56,7 @@ brt_AUC_hold <- c()
 brt_residuals_hold <- c()
 selected_models_brt <- c()
 	
-setwd("...") #Set temporary folder to store model predictions
+setwd(here("results")) #Set temporary folder to store model predictions
 
 for (i in 1:NROW(unique_years)) {
 
@@ -104,7 +111,7 @@ for (i in 1:NROW(unique_years)) {
 rf_AUC_hold <- c()
 rf_residuals_hold <- c()
 
-setwd("...") #Set temporary folder to store model predictions
+setwd(here("results")) #Set temporary folder to store model predictions
 
 #Convert dependent variable to factor so that RF return probabilities
 year_dependent_and_predictors$dependent<- as.factor(year_dependent_and_predictors$dependent)
@@ -158,8 +165,8 @@ for (i in 1:NROW(unique_years)) {
 #### ENSEMBLE MODELS  ####
 ##########################
 
-folder_brt <-  "..." #Folder with BRT predictions 
-folder_rf   <- "..." #Folder with RF predictions
+folder_brt <-  paste0(here("results"), "/") #Folder with BRT predictions 
+folder_rf   <- paste0(here("results"), "/") #Folder with RF predictions
 List_of_years <- unique_years
 
 #Define variable to hold AUC of ensemble models
