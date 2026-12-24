@@ -4,7 +4,7 @@ library(here) #Paths are relative to the project root
 source(here("config.R")) #Species, file names and settings
 
 #Save plots to figures/ when run with Rscript (otherwise R writes Rplots.pdf to the working directory)
-if (!interactive()) { dir.create(here("figures"), showWarnings = FALSE); pdf(figure_file("Sc2")) }
+if (!interactive()) { dir.create(here("figures"), showWarnings = FALSE); pdf(figure_file("Sc2"), width = 11, height = 7) }
 
 library(raster) 
 library(maps) #world outline for visual checks (replaces maptools, archived on CRAN)
@@ -19,11 +19,6 @@ event_data <- read.table(from_root(files$dedup), header=TRUE, sep = ",")
 
 #Load reference 250x250km grid in shapefile format
 reference_shape <- shapefile(from_root(grid_250km_file))
-
-#Plot for visual checking
-plot(reference_shape)
-map("world", add=TRUE)
-points(event_data$longitude, event_data$latitude, pch =19, col ='red')
 
 #Create spatial points from event observation data
 xy <- data.frame(event_data$longitude, event_data$latitude)
@@ -61,6 +56,21 @@ event_data_base <- event_data[ ! event_data$CELLID %in% Ids_for_sampling$Group.1
 
 #Append subsampled records 
 event_data_balanced <- rbind(event_data_base, store_results)
+
+#Plot for visual checking: over-sampled grid cells (shaded), kept records (red dots) and removed records (dark crosses)
+removed <- event_data[!rownames(event_data) %in% rownames(event_data_balanced), ]
+map_xlim <- range(event_data$longitude, na.rm = TRUE) + c(-5, 5)
+map_ylim <- range(event_data$latitude, na.rm = TRUE) + c(-5, 5)
+map("world", xlim = map_xlim, ylim = map_ylim, fill = TRUE, col = "grey95", border = NA)
+plot(reference_shape, border = "grey80", lwd = 0.3, add = TRUE)
+plot(reference_shape[reference_shape$CELLID %in% Ids_for_sampling$Group.1, ], col = adjustcolor("orange", alpha.f = 0.35), border = "orange", lwd = 0.5, add = TRUE)
+map("world", add = TRUE, col = "grey50", lwd = 0.5)
+map.axes(cex.axis = 0.8)
+points(event_data_balanced$longitude, event_data_balanced$latitude, pch = 19, cex = 0.5, col = adjustcolor("red", alpha.f = 0.4))
+points(removed$longitude, removed$latitude, pch = 4, cex = 0.4, col = adjustcolor("grey10", alpha.f = 0.6))
+title(main = sprintf("%s: %d of %d records kept; %d over-sampled 250 km cells (shaded) capped at %d records",
+	gsub("_", ". ", species), NROW(event_data_balanced), NROW(event_data), NROW(Ids_for_sampling), Upper), cex.main = 1)
+legend("bottomleft", legend = c("kept", "removed"), pch = c(19, 4), col = c("red", "grey10"), bg = "white", cex = 0.8)
 
 #Save event data with downsampling of 'oversampled' areas
 write.table(event_data_balanced, file=from_root(files$spatial), sep=",", row.names = FALSE)

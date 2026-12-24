@@ -70,6 +70,7 @@ for (i in seq_along(unique_years)) { year_streams[[i]] <- stream; stream <- next
 
 #Figure file for each year's gbm.step plot (paths built here so the workers need no project setup)
 year_figures <- sapply(unique_years, function(y) figure_file(paste0("Sc7_", y)))
+year_titles <- sprintf("%s, held-out year %s", gsub("_", ". ", species), unique_years)
 
 #Fit BRT and RF for held-out year i; returns its predictions and AUCs
 fit_year <- function(i) {
@@ -98,6 +99,7 @@ fit_year <- function(i) {
 	#BRT calibration
 	GBM.model <- gbm.step(data=base_data_calibration, gbm.x=2:NCOL(base_data_calibration), gbm.y = 1, tree.complexity = brt$tree.complexity, learning.rate = brt$learning.rate, n.folds = brt$n.folds, bag.fraction = brt$bag.fraction, family = "bernoulli", site.weights = wt, max.trees = brt$max.trees, plot.main = TRUE)
 	if (is.null(GBM.model)) stop("gbm.step found no model (its message above may suggest a smaller learning rate in config.R)")
+	mtext(year_titles[i], side = 3, line = 0.3) #gbm.step's own title doesn't name the year
 
 	#Predictions
 	predict_GBM <- predict(GBM.model, base_data_validation, n.trees=GBM.model$n.trees, type="response")
@@ -136,7 +138,7 @@ cat("Fitting", NROW(unique_years), "held-out years on", n_workers, if (parallel_
 if (parallel_run) {
 	cl <- makeCluster(n_workers, outfile = "") #outfile = "": show the workers' progress in this console
 	clusterEvalQ(cl, { library(randomForest); library(dismo); library(pROC); NULL })
-	clusterExport(cl, c("fit_year", "year_streams", "unique_years", "year_dependent_and_predictors", "brt", "rf_ntree", "parallel_run", "year_figures"))
+	clusterExport(cl, c("fit_year", "year_streams", "unique_years", "year_dependent_and_predictors", "brt", "rf_ntree", "parallel_run", "year_figures", "year_titles"))
 	year_results <- parLapply(cl, seq_along(unique_years), run_year)
 	stopCluster(cl)
 } else {
