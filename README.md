@@ -92,6 +92,7 @@ All settings live in [config.R](config.R), which every script sources and the Ma
 | `n_pseudo_absences` | `12` | Random dates per observation |
 | `brt`, `rf_ntree`, `correlation_cutoff` | paper's values | Model settings for Sc7 |
 | `seed`, `cores_reserved`, `terra_memfrac` | `0`, `8`, `0.3` | Random seed and Sc6's CPU and memory use |
+| `model_cores` | all cores but one | Sc7 fits the held-out years in parallel, one R worker process per year, up to this many (at most 7 for 2015–2021); `1` runs them one after another. Each year gets its own random stream, so results do not depend on this value |
 
 It also holds input paths (`reference_raster_file`, `grid_250km_file`, `benchmark_file`, `era5_dir`, `power_dir`), Sc2/Sc3's outlier rule and Sc3's benchmark filters. Output file names are derived from these settings at the bottom of the file.
 
@@ -170,7 +171,7 @@ Everything is written to `results/`, with `<species>` from `config.R`:
 | Sc7 | A folder `predictions_<species>_..._<weather>/` with `GBM_pred_<year>.csv`, `RF_pred_<year>.csv`, `Ensemble_pred_<year>.csv` (predictions for each held-out year) and `AUC.csv` (AUC per year and model, also printed to the console) |
 | Sc8 | `*_for_continuous_feature_extraction_*.csv`: daily location grids for regional prediction |
 
-Plots go to `figures/<species>_<script>.pdf` (Sc1, Sc2, Sc3 and Sc7 each write one; Sc8A and Sc8B write `figures/Sc8A.pdf` and `figures/Sc8B.pdf`).
+Plots go to `figures/<species>_<script>.pdf` (Sc1, Sc2 and Sc3 each write one; Sc7 writes one per held-out year, `figures/<species>_Sc7_<year>.pdf`; Sc8A and Sc8B write `figures/Sc8A.pdf` and `figures/Sc8B.pdf`).
 
 Sc5B's weather cache goes to `data/power/` (git-ignored); `make clean` keeps it.
 
@@ -183,6 +184,7 @@ On the bundled data, `make test` produces 2,757 records after Sc1, 1,726 after S
 - **Sc5 skips the temporal correction by default.** It reads the spatially corrected file. Set `use_temporal_correction <- TRUE` in `config.R` to use the temporally corrected file instead. The paper ran both versions and found little difference: yearly AUCs with and without the temporal correction were within about 0.02 of each other (Capinha et al. 2024, Table 1).
 - **Sc8A and Sc8B don't use `config.R`.** They're specific to one species and region each, and still hard-code their file names.
 - **Sc7's `bag.fraction` is 66, not 0.66.** `gbm.step` expects a proportion; the paper describes "a bag fraction of 66%". `config.R` keeps the original code's value; change `brt$bag.fraction` to `0.66` to match the paper's description.
+- **Sc7 uses one worker process per year.** Each worker loads its own copy of the training data, so memory use grows with `model_cores`; lower it if the machine runs short.
 - **Sc6 needs a lot of memory.** It uses all CPU cores but `cores_reserved` (8; at least one), and terra's temporary files go to R's session temp folder.
 
 ## Acknowledgments

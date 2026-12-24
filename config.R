@@ -53,6 +53,8 @@ rf_ntree <- 2000          # randomForest trees; each tree uses equal numbers of 
 
 ## Computing -------------------------------------------------------------------
 seed <- 0                 # random seed for Sc2-Sc7
+model_cores <- max(1, parallel::detectCores() - 1) # Sc7 fits the held-out years in parallel on up to this many
+                          # worker processes (capped at the number of years); 1 = sequential
 cores_reserved <- 8       # Sc6 uses all CPU cores but this many (at least 1)
 terra_memfrac <- 0.3      # share of RAM terra may use in Sc6
 
