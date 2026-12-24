@@ -10,6 +10,10 @@ data/era5/
 # NASA POWER point weather cache (downloaded by make weather)
 data/power/
 
+# Extension downloads: GBIF records (make observations) and static layers (make static)
+data/gbif/
+data/static/
+
 .Rhistory
 .RData
 .Rproj.user/

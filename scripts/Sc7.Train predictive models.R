@@ -18,8 +18,8 @@ library(parallel)
 set.seed(seed)
 
 #Load  file with extracted features
-#(from Script 6 or 6B, per weather_source in config.R)
-event_and_predictors_data_all <- read.table(from_root(files$features), header=TRUE, sep = ",")
+#(from Script 6 or 6B, per weather_source in config.R; with Script 6C's static covariates if when_static)
+event_and_predictors_data_all <- read.table(from_root(files$model_input), header=TRUE, sep = ",")
 
 #Folder for this run's predictions and AUC table
 predictions_dir <- from_root(files$predictions_dir)
@@ -35,9 +35,12 @@ unique_years <- unique(c(event_and_predictors_data_all$year))
 
 #Identify and remove highly correlated predictors
 #Define predictors to use
-predictors_to_use <- c('longitude', 'latitude', 'MET_1to2', 'MET_1to5', 'MET_5to10', 'MET_11to15', 'MET_16to20', 'MET_21to30', 'MET_31to40', 'MET_41to50', 'MET_51to60', 'MET_m1', 'MET_m2', 'MET_m3', 'MET_m4', 'MET_m5', 'MET_m6', 'MET_tr4', 'MET_tr3', 'MET_sm2', 'MET_year', 'gdd0_j', 'gdd7_j', 'gdd15_j', 'ccum5_j', 'ccum10_j', 'gdd2_90days', 'gdd2_60days', 'gdd2_30days', 'gdd2_1530days', 'gdd2_15days', 'gdd2_7days', 'ccum5_30days', 'PRE_1to2','PRE_1to4','PRE_5to8', 'PRE_9to12', 'PRE_13to16', 'PRE_1to8', 'PRE_9to16', 'PRE_17to24', 'PRE_25to32', 'PRE_33to47', 'PRE_48to62', 'PRE_m1', 'PRE_m2','PRE_m3',  'PRE_m4', 'PRE_m5', 'PRE_m6', 'PRE_m7', 'PRE_tr4', 'PRE_tr3', 'PRE_sm2', 'PRE_year', 'MIT_1to7','MIT_8to14', 'MIT_15to21', 'MAT_1to7', 'MAT_8to14', 'MAT_15to21', 'WIND_1to3', 'WIND_1to7', 'WIND_8to14', 'SNOW_1to5', 'SNOW_1to15', 'SNOW_15to30')
+predictors_to_use <- c(weather_predictors, if (when_static) static_layer_names()) #config.R
 	
 predictors <- subset(event_and_predictors_data_all, select = predictors_to_use) 
+
+#Drop constant predictors (e.g. a host-tree range that covers no record), which have no correlation
+predictors <- predictors[, sapply(predictors, function(v) length(unique(v)) > 1), drop = FALSE]
 	
 #Calculate pairwise correlation coeficients 
 correlations <- cor(predictors)

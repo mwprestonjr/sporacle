@@ -1,0 +1,91 @@
+#Script 0 (extension). Download observation records of a species from GBIF
+#Writes observations_file (config.R) in the format Sc1 expects:
+#ID, Species, latitude, longitude, day, month, year, plus uncertainty_m (stated coordinate
+#uncertainty in metres, NA if unstated), which Sc9 uses to keep only precise locations
+#Used for the species listed in gbif_species (config.R); the bundled species need no download.
+rm(list = ls())
+
+#Load libraries
+library(here) #Paths are relative to the project root
+source(here("config.R")) #Species, file names and settings
+library(jsonlite)
+
+if (!species %in% names(gbif_species)) stop(sprintf("config.R: species %s is not in gbif_species, so there is nothing to download", species))
+scientific_name <- gbif_species[[species]]
+
+api <- "https://api.gbif.org/v1"
+
+#GET a GBIF API URL and parse the JSON, retrying on network errors and HTTP 429/5xx
+gbif_get <- function(url, tries = 5) {
+	for (attempt in 1:tries) {
+		result <- tryCatch(fromJSON(paste(readLines(url(url, headers = c("User-Agent" = "sporacle-pipeline (R)")), warn = FALSE, encoding = "UTF-8"), collapse = "\n")),
+			error = function(e) e, warning = function(w) w)
+		if (!inherits(result, "condition")) return(result)
+		message(sprintf("  GBIF request failed (%s), retry %d of %d", conditionMessage(result), attempt, tries))
+		Sys.sleep(2^attempt)
+	}
+	stop("GBIF request failed: ", url)
+}
+
+#Resolve the name to a GBIF taxon key (exact, accepted name in Fungi)
+match <- gbif_get(sprintf("%s/species/match?kingdom=Fungi&strict=true&name=%s", api, URLencode(scientific_name)))
+if (is.null(match$usageKey) || match$matchType != "EXACT") stop(sprintf("GBIF has no exact match for %s", scientific_name))
+taxon_key <- if (!is.null(match$acceptedUsageKey)) match$acceptedUsageKey else match$usageKey
+cat(sprintf("%s: GBIF taxon key %s (%s)\n", scientific_name, taxon_key, match$status))
+
+#Records with coordinates in gbif_regions, a full date in gbif_years and no geospatial issues.
+#The search API pages 300 records at a time, up to 100,000 records.
+region <- gbif_regions[[species]]
+query <- sprintf("%s/occurrence/search?taxonKey=%s&hasCoordinate=true&hasGeospatialIssue=false&occurrenceStatus=PRESENT&year=%d,%d&basisOfRecord=HUMAN_OBSERVATION&basisOfRecord=PRESERVED_SPECIMEN&basisOfRecord=OBSERVATION&limit=300",
+	api, taxon_key, gbif_years[1], gbif_years[2])
+if (!is.null(region)) query <- sprintf("%s&decimalLongitude=%g,%g&decimalLatitude=%g,%g", query, region[1], region[2], region[3], region[4])
+fields <- c("key", "species", "decimalLatitude", "decimalLongitude", "day", "month", "year", "coordinateUncertaintyInMeters", "datasetKey", "basisOfRecord")
+pages <- list()
+offset <- 0
+repeat {
+	page <- gbif_get(sprintf("%s&offset=%d", query, offset))
+	if (length(page$results) > 0) {
+		res <- page$results
+		for (f in setdiff(fields, names(res))) res[[f]] <- NA
+		pages[[length(pages) + 1]] <- res[, fields]
+	}
+	offset <- offset + 300
+	cat(sprintf("  %d of %d records\n", min(offset, page$count), page$count))
+	if (isTRUE(page$endOfRecords) || offset >= 100000) break
+	Sys.sleep(0.2)
+}
+records <- do.call(rbind, pages)
+n_all <- NROW(records)
+
+#Keep records with a full date and coordinates precise enough for the weather data. Many morel records
+#on iNaturalist have obscured locations (uncertainty ~30 km): usable with ~55 km weather cells,
+#not with the ~1 km static layers, so Sc9 applies the stricter where_max_uncertainty_m.
+records <- records[!is.na(records$day) & !is.na(records$month) & !is.na(records$year), ]
+n_dated <- NROW(records)
+precise <- is.na(records$coordinateUncertaintyInMeters) | records$coordinateUncertaintyInMeters <= gbif_max_uncertainty_m
+records <- records[precise, ]
+cat(sprintf("%d records; %d with a full date; %d with coordinate uncertainty <= %g m (or unstated)\n",
+	n_all, n_dated, NROW(records), gbif_max_uncertainty_m))
+
+#Format for Sc1
+observations <- data.frame(
+	ID = paste0("GBIF", records$key),
+	Species = scientific_name,
+	latitude = records$decimalLatitude,
+	longitude = records$decimalLongitude,
+	day = records$day,
+	month = records$month,
+	year = records$year,
+	uncertainty_m = records$coordinateUncertaintyInMeters)
+observations <- observations[order(observations$year, observations$month, observations$day), ]
+
+out <- from_root(observations_file)
+dir.create(dirname(out), recursive = TRUE, showWarnings = FALSE)
+write.table(observations, file = paste0(out, ".part"), sep = ",", row.names = FALSE)
+invisible(file.rename(paste0(out, ".part"), out))
+
+#Datasets the records came from, for citation (GBIF asks users to cite a download DOI for publication)
+datasets <- as.data.frame(table(datasetKey = records$datasetKey), stringsAsFactors = FALSE)
+datasets <- datasets[order(-datasets$Freq), ]
+write.table(datasets, file = sub("\\.csv$", "_datasets.csv", out), sep = ",", row.names = FALSE)
+cat(sprintf("Wrote %d records to %s\n", NROW(observations), observations_file))

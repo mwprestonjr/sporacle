@@ -12,13 +12,15 @@ Sporacle predicts the timing of ecological events, such as mushroom fruiting, at
 4. trains boosted regression trees (BRT), random forests (RF) and their ensemble, leaving one year out at a time to measure how well each model predicts,
 5. optionally checks the models in a region they were not trained on (Sc8).
 
+An extension (Sc0, Sc5C, Sc6C, Sc9) adds static covariates (topography, soil and trees) and a separate "where" model of habitat, starting with two morels, *Morchella snyderi* and *M. americana*, downloaded from GBIF. See [Extension](#extension-static-covariates-and-the-where-model).
+
 The bundled examples are *Craterellus tubaeformis* (winter chanterelle, the default throughout) and *Popillia japonica* (Japanese beetle), with *Pinus* records as a benchmark of observation effort.
 
 ## Layout
 
 ```
 data/       inputs: observation records, reference raster and 250 km grid
-scripts/    pipeline scripts Sc1–Sc8, run in numeric order
+scripts/    pipeline scripts Sc0–Sc9, run in numeric order
 results/    tables the scripts write (git-ignored)
 figures/    plots the scripts write (git-ignored)
 config.R    settings: species, weather source, bias correction, model parameters
@@ -30,16 +32,20 @@ install.R           installs cran-packages.txt; `--check` verifies everything lo
 
 | Script | Step | Weather data |
 |---|---|---|
+| Sc0 (extension) | Download a species' records from GBIF | — |
 | Sc1 | Remove duplicate records within the same 0.25° cell and day | — |
 | Sc2 | Downsample over-recorded 250 km grid cells (spatial bias) | — |
 | Sc3 (optional) | Fit a GLM of observation effort on the *Pinus* benchmark records | AgERA5 |
 | Sc4 (optional) | Resample events by inverse observation effort (temporal bias) | AgERA5 |
 | Sc5 | Add 12 random-date pseudo-absences per observation | — |
 | Sc5B | Download NASA POWER daily weather for the grid cells with records | NASA POWER |
+| Sc5C (extension) | Build topography, soil and tree layers for the study area | — |
 | Sc6 | Extract weather features for every record from raster stacks | AgERA5 |
 | Sc6B | Extract the same features from NASA POWER point series | NASA POWER |
+| Sc6C (extension) | Add the static covariates to the weather features | — |
 | Sc7 | Train and evaluate BRT, RF and ensemble models, leaving one year out | — |
 | Sc8A / Sc8B | Regional evaluation: *C. tubaeformis* in Denmark and *P. japonica* in Italy | — |
+| Sc9 (extension) | "Where" model: observation locations vs random background, on the static covariates | — |
 
 All paths are relative to the project root, through the [`here`](https://here.r-lib.org/) package and the `.here` marker file. Scripts work from any working directory.
 
@@ -86,13 +92,14 @@ All settings live in [config.R](config.R), which every script sources and the Ma
 
 | Setting | Default | What it does |
 |---|---|---|
-| `species`, `observations_file` | `C_tubaeformis`, the bundled chanterelle records | Which records to model. The label goes into every output file name, so species don't overwrite each other. *P. japonica* is commented in as an alternative. |
+| `species` | `C_tubaeformis` | Which records to model, by its label in `observation_files` (the bundled `C_tubaeformis` and `P_japonica`, or the GBIF morels `M_snyderi` and `M_americana`). The label goes into every output file name, so species don't overwrite each other. `make ... SPECIES=<label>` overrides it for one run. |
 | `weather_source` | `"power"` | `"power"` for NASA POWER point data or `"era5"` for AgERA5 rasters (see Inputs) |
 | `use_temporal_correction` | `FALSE` | Whether Sc5 uses the temporally corrected records (runs Sc3 + Sc4, needs AgERA5) |
 | `n_pseudo_absences` | `12` | Random dates per observation |
 | `brt`, `rf_ntree`, `correlation_cutoff` | paper's values | Model settings for Sc7 |
 | `seed`, `cores_reserved`, `terra_memfrac` | `0`, `8`, `0.3` | Random seed and Sc6's CPU and memory use |
-| `model_cores` | all cores but one | Sc7 fits the held-out years in parallel, one R worker process per year, up to this many (at most 7 for 2015–2021); `1` runs them one after another. Each year gets its own random stream, so results do not depend on this value |
+| `when_static` | `FALSE` | Add the static covariates to Sc7's "when" model (see Extension) |
+| `model_cores` | all cores but one | Sc7 fits the held-out years in parallel, one R worker process per year, up to this many (at most 7 for 2015–2021); `1` runs them one after another. Each year gets its own random stream, so results do not depend on this value. Sc9 runs its cross-validation folds and final fit the same way |
 
 It also holds input paths (`reference_raster_file`, `grid_250km_file`, `benchmark_file`, `era5_dir`, `power_dir`), Sc2/Sc3's outlier rule and Sc3's benchmark filters. Output file names are derived from these settings at the bottom of the file.
 
@@ -173,9 +180,52 @@ Everything is written to `results/`, with `<species>` from `config.R`:
 
 Plots go to `figures/<species>_<script>.pdf` (Sc1, Sc2 and Sc3 each write one; Sc7 writes one per held-out year, `figures/<species>_Sc7_<year>.pdf`; Sc8A and Sc8B write `figures/Sc8A.pdf` and `figures/Sc8B.pdf`).
 
-Sc5B's weather cache goes to `data/power/` (git-ignored); `make clean` keeps it.
+Sc5B's weather cache goes to `data/power/` (git-ignored); `make clean` keeps it. The extension's downloads go to `data/gbif/` and `data/static/` (also git-ignored and kept by `make clean`), and Sc9 writes `results/where_<species>/`.
 
 On the bundled data, `make test` produces 2,757 records after Sc1, 1,726 after Sc2 and 22,438 after Sc5 for *C. tubaeformis*, and 12,823, 10,308 and 134,004 for *P. japonica*. The counts after Sc2 match the paper's (1,726 and 10,308).
+
+## Extension: static covariates and the "where" model
+
+The paper's design compares each observation with random dates at the same place. That isolates timing, but it means anything constant at a place (elevation, soil, forest) is identical for an observation and its pseudo-absences, so on its own it cannot tell them apart. The extension therefore splits the question in two:
+
+- **"When"** (Sc7, as in the paper): is the weather right for fruiting today, here? Static covariates can be added with `when_static <- TRUE`. They then act only through interactions, e.g. fruiting needs more warmth at higher elevation.
+- **"Where"** (Sc9, new): is this a place the species occurs? Observation locations are compared with 10,000 random background locations in the study area, using the static covariates, with BRT, RF and their ensemble. Evaluation is by spatial block cross-validation: the 250 km cells of Sc2's grid are assigned to 4 folds, so test locations are far from training locations. The models are then refitted on all data and mapped.
+
+**Species.** `make observations` (Sc0) downloads records from GBIF's occurrence API for the species in `gbif_species`: *Morchella snyderi* (western montane morel) and *M. americana* (eastern yellow morel), 2014–2025, with coordinates, a full date and no geospatial issues. Most records come from iNaturalist. Many morel observers obscure their locations, which iNaturalist records as an uncertainty of about 30 km. Those records are kept for the "when" model, whose weather cells are ~55 km (`gbif_max_uncertainty_m`, 30 km). The "where" model keeps only records within 1 km (`where_max_uncertainty_m`), or with no stated uncertainty. Sc0 also writes `<file>_datasets.csv` with record counts per GBIF dataset. For publication, GBIF asks for a citable download DOI from [gbif.org](https://www.gbif.org/) instead of API results.
+
+**Static layers** (Sc5C), on a 30 arc-second (~1 km) grid over the records plus 1°, in `data/static/<species>_static_layers.tif`. The global sources are read remotely and only the study area is transferred, about 2 minutes and 170 MB for *M. snyderi*. Rerunning with the same area and layers reuses the file.
+
+| Type | Layers | Source |
+|---|---|---|
+| Topography | `elevation` (m), `slope` (°), `northness` and `eastness` (cosine and sine of aspect), `tpi` (topographic position), `tri` (ruggedness) | WorldClim 2.1 elevation, from SRTM; derived with `terra::terrain` |
+| Soil | `soil_phh2o` (pH), `soil_soc` (organic carbon), `soil_nitrogen`, `soil_clay`, `soil_sand` at 5–15 cm (`soil_variables`, `soil_depth`) | SoilGrids 2.0 (ISRIC), aggregated to 30" by the geodata project |
+| Trees | `tree_cover` (fraction); `host_<code>`, 1 inside the mapped range of each candidate host tree; `host_n`, the number of hosts whose range covers the cell | ESA WorldCover 2020 via geodata; Little's *Atlas of United States Trees* range maps (USGS, public domain; [GitHub copy](https://github.com/wpetry/USTreeAtlas)) |
+
+The candidate hosts are set per species in `host_trees`, as codes from Little's atlas (`Little_datatable.csv` in the GitHub copy). They are a starting point from the morel literature: Douglas-fir, ponderosa pine, grand and white fir and western larch for *M. snyderi*; elms, ashes, tulip tree, eastern cottonwood and sycamore for *M. americana*. Edit them freely. Little's maps cover the USA, Canada and northern Mexico, and outside that area a 0 means "not mapped".
+
+**Running it.** The GBIF download needs `jsonlite`, which an environment created before the extension lacks: run `conda env update -f environment.yml` once.
+
+```sh
+make where SPECIES=M_snyderi     # Sc0 → Sc1 → Sc2 → Sc5C → Sc9
+make train SPECIES=M_snyderi     # "when" model: Sc0 → … → Sc5B → Sc6B → Sc7
+make morels                      # both models for both morels
+```
+
+To add static covariates to the "when" model, set `when_static <- TRUE`. `make train` then runs Sc6C and writes its predictions to a folder ending in `_static`, next to the weather-only results.
+
+**First results** (2026-12-24, NASA POWER weather; where models with the default settings except `where_rf_ntree = 200`; when models with faster test settings: BRT learning rate 0.02 and 2,000 trees at most, 100 RF trees). Rerun with the defaults before relying on them.
+
+| | *M. snyderi* | *M. americana* |
+|---|---|---|
+| GBIF records (North America, 2014–2025, ≤ 30 km uncertainty) | 906 | 5,173 |
+| After Sc1 / Sc2 | 668 / 557 | 4,551 / 3,190 |
+| "Where": presence cells (≤ 1 km) | 241 | 1,716 |
+| "Where": spatial-block AUC, BRT / RF / ensemble | 0.926 / 0.934 / 0.934 | 0.920 / 0.925 / 0.927 |
+| "Where": top predictors (BRT) | soil clay and sand, tree cover, white-fir range | slippery-elm range, tree cover, soil pH |
+| "When": leave-one-year-out ensemble AUC, mean of 2014–2025 | 0.921 | not yet run |
+| "When" with `when_static = TRUE` | 0.922 | |
+
+Adding static covariates to the "when" model changed *M. snyderi*'s AUC by 0.001: timing is carried by the weather, as the design predicts, and the static layers belong in the "where" model. The *M. snyderi* habitat map picks out the Sierra Nevada, Cascades, Klamath Mountains and northern Rockies. Host-tree ranges also act as a proxy for broad geography (e.g. eastern vs western North America), which their large influence for *M. americana* partly reflects.
 
 ## Known limitations
 
@@ -185,6 +235,8 @@ On the bundled data, `make test` produces 2,757 records after Sc1, 1,726 after S
 - **Sc8A and Sc8B don't use `config.R`.** They're specific to one species and region each, and still hard-code their file names.
 - **Sc7's `bag.fraction` is 66, not 0.66.** `gbm.step` expects a proportion; the paper describes "a bag fraction of 66%". `config.R` keeps the original code's value; change `brt$bag.fraction` to `0.66` to match the paper's description.
 - **Sc7 uses one worker process per year.** Each worker loads its own copy of the training data, so memory use grows with `model_cores`; lower it if the machine runs short.
+- **The "where" model learns observer behaviour as well as habitat.** Its background is random across the study area, but iNaturalist observations cluster near roads, towns and trails, so tree cover or soil near settlements can stand in for observer access. Background drawn from other fungi observations (target-group background) would correct for this, and is the natural next step. Its AUC is therefore likely optimistic.
+- **Static layers are ~1 km.** Slope and aspect at this scale are smoothed, which matters for montane species such as *M. snyderi*. Copernicus GLO-30/90 elevation would give finer terrain.
 - **Sc6 needs a lot of memory.** It uses all CPU cores but `cores_reserved` (8; at least one), and terra's temporary files go to R's session temp folder.
 
 ## Acknowledgments

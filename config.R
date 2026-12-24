@@ -6,13 +6,28 @@
 # packages are needed to read this file.
 
 ## Species ---------------------------------------------------------------------
-# Label used in every output file name (letters, digits and underscores)
-species <- "C_tubaeformis"
-# Observation records in data/, with columns ID, Species, latitude, longitude, day, month, year
-observations_file <- "data/0_Ctubaeformis_visually_checked_but_no_automated_cleaning.csv"
-# Bundled alternative:
-# species <- "P_japonica"
-# observations_file <- "data/0_Pjaponica_visually_checked_but_no_automated_cleaning.csv"
+# Observation records for each species label (letters, digits and underscores; used in
+# every output file name), with columns ID, Species, latitude, longitude, day, month, year.
+observation_files <- c(
+  C_tubaeformis = "data/0_Ctubaeformis_visually_checked_but_no_automated_cleaning.csv", # bundled
+  P_japonica = "data/0_Pjaponica_visually_checked_but_no_automated_cleaning.csv",       # bundled
+  M_snyderi = "data/gbif/0_M_snyderi_GBIF.csv",    # downloaded from GBIF by Sc0 (see gbif_species)
+  M_americana = "data/gbif/0_M_americana_GBIF.csv"
+)
+# Species to run. `make ... SPECIES=M_snyderi` overrides it for one run.
+species <- Sys.getenv("SPORACLE_SPECIES", "C_tubaeformis")
+if (!species %in% names(observation_files)) stop(sprintf("config.R: no observation file for species \"%s\"", species))
+observations_file <- observation_files[[species]]
+
+## GBIF observations (Sc0) -----------------------------------------------------
+# Species downloaded from GBIF rather than bundled, with their scientific names
+gbif_species <- c(M_snyderi = "Morchella snyderi", M_americana = "Morchella americana")
+gbif_years <- c(2014, 2025)       # observation years to download (NASA POWER covers them all)
+# Region to download for each, as lon_min, lon_max, lat_min, lat_max: North America, which
+# Little's host-tree maps cover (a few M. americana records are from Europe)
+gbif_regions <- list(M_snyderi = c(-170, -50, 15, 75), M_americana = c(-170, -50, 15, 75))
+gbif_max_uncertainty_m <- 30000   # drop records with a larger stated coordinate uncertainty (keeps
+                                  # iNaturalist's obscured locations, fine for ~55 km weather cells)
 
 ## Reference data --------------------------------------------------------------
 reference_raster_file <- "data/Example_reference_raster_025deg_resolution.tif" # 0.25 deg grid for Sc1
@@ -40,7 +55,28 @@ power_dir <- "data/power"
 era5_dir <- "data/era5"            # subfolders Tmean, Tmin, Tmax, Precip, Wind, Snow
 era5_first_day <- "2014-01-01"     # date of the first raster in each era5_dir subfolder
 
+## Static covariates (Sc5C, Sc6C, Sc9) -----------------------------------------
+# Topography, soil and trees on a 30 arc-second (~1 km) grid over the records plus a buffer
+static_dir <- "data/static"
+static_buffer_deg <- 1
+soil_variables <- c("phh2o", "soc", "nitrogen", "clay", "sand") # SoilGrids: pH, organic carbon, nitrogen, clay, sand
+soil_depth <- "5-15cm"            # one of 0-5cm, 5-15cm, 15-30cm, 30-60cm, 60-100cm, 100-200cm
+# Candidate host trees per species: codes of Little's range maps (see README). Edit freely.
+host_trees <- list(
+  M_snyderi = c("pseumenz", "pinupond", "abiegran", "abieconc", "lariocci"),  # Douglas-fir, ponderosa pine, grand fir, white fir, western larch
+  M_americana = c("ulmuamer", "ulmurubr", "fraxamer", "fraxpenn", "lirituli", "popudelt", "platocci") # elms, ashes, tulip tree, cottonwood, sycamore
+)
+# Names of the static layers, in file order (Sc5C writes them; Sc6C, Sc7 and Sc9 read them)
+static_layer_names <- function(hosts = host_trees[[species]]) c(
+  "elevation", "slope", "northness", "eastness", "tpi", "tri", paste0("soil_", soil_variables),
+  "tree_cover", if (length(hosts) > 0) c("host_n", paste0("host_", hosts)))
+# Add the static covariates to the "when" model (Sc7). Same place, different dates, so they act
+# only through interactions with the weather; FALSE reproduces the paper's predictor set.
+when_static <- FALSE
+
 ## Models (Sc7) ----------------------------------------------------------------
+# Weather predictors (Sc6/Sc6B) offered to the models, before the correlation filter
+weather_predictors <- c('longitude', 'latitude', 'MET_1to2', 'MET_1to5', 'MET_5to10', 'MET_11to15', 'MET_16to20', 'MET_21to30', 'MET_31to40', 'MET_41to50', 'MET_51to60', 'MET_m1', 'MET_m2', 'MET_m3', 'MET_m4', 'MET_m5', 'MET_m6', 'MET_tr4', 'MET_tr3', 'MET_sm2', 'MET_year', 'gdd0_j', 'gdd7_j', 'gdd15_j', 'ccum5_j', 'ccum10_j', 'gdd2_90days', 'gdd2_60days', 'gdd2_30days', 'gdd2_1530days', 'gdd2_15days', 'gdd2_7days', 'ccum5_30days', 'PRE_1to2','PRE_1to4','PRE_5to8', 'PRE_9to12', 'PRE_13to16', 'PRE_1to8', 'PRE_9to16', 'PRE_17to24', 'PRE_25to32', 'PRE_33to47', 'PRE_48to62', 'PRE_m1', 'PRE_m2','PRE_m3',  'PRE_m4', 'PRE_m5', 'PRE_m6', 'PRE_m7', 'PRE_tr4', 'PRE_tr3', 'PRE_sm2', 'PRE_year', 'MIT_1to7','MIT_8to14', 'MIT_15to21', 'MAT_1to7', 'MAT_8to14', 'MAT_15to21', 'WIND_1to3', 'WIND_1to7', 'WIND_8to14', 'SNOW_1to5', 'SNOW_1to15', 'SNOW_15to30')
 correlation_cutoff <- 0.8 # drop predictors until no pair has |r| above this
 brt <- list(              # dismo::gbm.step
   tree.complexity = 3,
@@ -51,10 +87,19 @@ brt <- list(              # dismo::gbm.step
 )
 rf_ntree <- 2000          # randomForest trees; each tree uses equal numbers of observations and pseudo-absences
 
+## "Where" model (Sc9) ---------------------------------------------------------
+# Observation locations vs random background locations, on the static covariates
+where_max_uncertainty_m <- 1000 # presences: only records this precise (or with no stated uncertainty)
+where_background <- 10000 # random background cells in the study area
+where_folds <- 4          # spatial cross-validation folds (250 km cells assigned at random)
+where_brt <- list(tree.complexity = 3, learning.rate = 0.005, n.folds = 4, bag.fraction = 0.66, max.trees = 7500)
+where_rf_ntree <- 1000
+where_map_aggregate <- 5  # map on 5 x 5 cells of 30" (~4 km) to keep prediction time reasonable
+
 ## Computing -------------------------------------------------------------------
 seed <- 0                 # random seed for Sc2-Sc7
-model_cores <- max(1, parallel::detectCores() - 1) # Sc7 fits the held-out years in parallel on up to this many
-                          # worker processes (capped at the number of years); 1 = sequential
+model_cores <- max(1, parallel::detectCores() - 1) # Sc7 fits the held-out years (and Sc9 its folds) in parallel
+                          # on up to this many worker processes; 1 = sequential
 cores_reserved <- 8       # Sc6 uses all CPU cores but this many (at least 1)
 terra_memfrac <- 0.3      # share of RAM terra may use in Sc6
 
@@ -71,9 +116,13 @@ files <- list(
   prepared = sprintf("results/%s_prepared_for_features_extraction.csv", run_name),                      # Sc5
   power_index = sprintf("%s/cells_index_%s.csv", power_dir, run_name),                                  # Sc5B
   features = sprintf("results/Extracted_features_%s%s.csv", if (weather_source == "power") "POWER_" else "", run_name), # Sc6/Sc6B
-  predictions_dir = sprintf("results/predictions_%s_%s", run_name, weather_source)                      # Sc7
+  predictions_dir = sprintf("results/predictions_%s_%s%s", run_name, weather_source, if (when_static) "_static" else ""), # Sc7
+  static_layers = sprintf("%s/%s_static_layers.tif", static_dir, species),                              # Sc5C
+  where_dir = sprintf("results/where_%s", species)                                                     # Sc9
 )
 files$sc5_input <- if (use_temporal_correction) files$temporal else files$spatial
+files$features_static <- sub("\\.csv$", "_static.csv", files$features)                                 # Sc6C
+files$model_input <- if (when_static) files$features_static else files$features                         # Sc7 input
 
 if (!weather_source %in% c("power", "era5")) stop("config.R: weather_source must be \"power\" or \"era5\"")
 
@@ -88,7 +137,10 @@ if (sys.nframe() == 0) {
     OBSERVATIONS = observations_file, REFERENCE_RASTER = reference_raster_file, GRID_250KM = grid_250km_file,
     BENCHMARK = benchmark_file, WEATHER = weather_source, ERA5_DIR = era5_dir, POWER_DIR = power_dir,
     DEDUP = files$dedup, SPATIAL = files$spatial, TEMPORAL = files$temporal, SC5_INPUT = files$sc5_input,
-    PREPARED = files$prepared, POWER_DONE = files$power_index, FEATURES = files$features)
+    PREPARED = files$prepared, POWER_DONE = files$power_index, FEATURES = files$features,
+    GBIF = if (species %in% names(gbif_species)) "yes" else "no", STATIC_LAYERS = files$static_layers,
+    FEATURES_STATIC = files$features_static, MODEL_INPUT = files$model_input,
+    WHERE_DONE = file.path(files$where_dir, "AUC_spatial_blocks.csv"))
   if (any(grepl(" ", make_vars))) stop("config.R: paths used by the Makefile must not contain spaces")
   cat(sprintf("%s := %s\n", names(make_vars), make_vars), sep = "")
 }
