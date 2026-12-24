@@ -222,7 +222,7 @@ To add static covariates to the "when" model, set `when_static <- TRUE`. `make t
 | "Where": presence cells (≤ 1 km) | 241 | 1,716 |
 | "Where": spatial-block AUC, BRT / RF / ensemble | 0.926 / 0.934 / 0.934 | 0.920 / 0.925 / 0.927 |
 | "Where": top predictors (BRT) | soil clay and sand, tree cover, white-fir range | slippery-elm range, tree cover, soil pH |
-| "When": leave-one-year-out ensemble AUC, mean of 2014–2025 | 0.921 | not yet run |
+| "When": leave-one-year-out ensemble AUC, mean of 2014–2025 | 0.921 | 0.949 |
 | "When" with `when_static = TRUE` | 0.922 | |
 
 Adding static covariates to the "when" model changed *M. snyderi*'s AUC by 0.001: timing is carried by the weather, as the design predicts, and the static layers belong in the "where" model. The *M. snyderi* habitat map picks out the Sierra Nevada, Cascades, Klamath Mountains and northern Rockies. Host-tree ranges also act as a proxy for broad geography (e.g. eastern vs western North America), which their large influence for *M. americana* partly reflects.
