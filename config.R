@@ -98,7 +98,7 @@ where_map_aggregate <- 5  # map on 5 x 5 cells of 30" (~4 km) to keep prediction
 
 ## Computing -------------------------------------------------------------------
 seed <- 0                 # random seed for Sc2-Sc7
-model_cores <- max(1, parallel::detectCores() - 1) # Sc7 fits the held-out years (and Sc9 its folds) in parallel
+model_cores <- as.integer(Sys.getenv("SPORACLE_CORES", max(1, parallel::detectCores() - 1))) # override: make CORES=4 or SPORACLE_CORES; Sc7 fits the held-out years (and Sc9 its folds) in parallel
                           # on up to this many worker processes; 1 = sequential
 cores_reserved <- 8       # Sc6 uses all CPU cores but this many (at least 1)
 terra_memfrac <- 0.3      # share of RAM terra may use in Sc6

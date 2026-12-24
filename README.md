@@ -99,7 +99,7 @@ All settings live in [config.R](config.R), which every script sources and the Ma
 | `brt`, `rf_ntree`, `correlation_cutoff` | paper's values | Model settings for Sc7 |
 | `seed`, `cores_reserved`, `terra_memfrac` | `0`, `8`, `0.3` | Random seed and Sc6's CPU and memory use |
 | `when_static` | `FALSE` | Add the static covariates to Sc7's "when" model (see Extension) |
-| `model_cores` | all cores but one | Sc7 fits the held-out years in parallel, one R worker process per year, up to this many (at most 7 for 2015–2021); `1` runs them one after another. Each year gets its own random stream, so results do not depend on this value. Sc9 runs its cross-validation folds and final fit the same way |
+| `model_cores` | all cores but one | Sc7 fits the held-out years in parallel, one R worker process per year, up to this many (at most 7 for 2015–2021); `1` runs them one after another; `make ... CORES=4` (or the `SPORACLE_CORES` environment variable) overrides it without editing config.R. Each year gets its own random stream, so results do not depend on this value. Sc9 runs its cross-validation folds and final fit the same way |
 
 It also holds input paths (`reference_raster_file`, `grid_250km_file`, `benchmark_file`, `era5_dir`, `power_dir`), Sc2/Sc3's outlier rule and Sc3's benchmark filters. Output file names are derived from these settings at the bottom of the file.
 
@@ -234,7 +234,7 @@ Adding static covariates to the "when" model changed *M. snyderi*'s AUC by 0.001
 - **Sc5 skips the temporal correction by default.** It reads the spatially corrected file. Set `use_temporal_correction <- TRUE` in `config.R` to use the temporally corrected file instead. The paper ran both versions and found little difference: yearly AUCs with and without the temporal correction were within about 0.02 of each other (Capinha et al. 2024, Table 1).
 - **Sc8A and Sc8B don't use `config.R`.** They're specific to one species and region each, and still hard-code their file names.
 - **Sc7's `bag.fraction` is 66, not 0.66.** `gbm.step` expects a proportion; the paper describes "a bag fraction of 66%". `config.R` keeps the original code's value; change `brt$bag.fraction` to `0.66` to match the paper's description.
-- **Sc7 uses one worker process per year.** Each worker loads its own copy of the training data, so memory use grows with `model_cores`; lower it if the machine runs short.
+- **Sc7 uses one worker process per year.** Each worker loads its own copy of the training data, so memory use grows with `model_cores`; lower it (e.g. `make morels CORES=4`) if the machine runs short.
 - **The "where" model learns observer behaviour as well as habitat.** Its background is random across the study area, but iNaturalist observations cluster near roads, towns and trails, so tree cover or soil near settlements can stand in for observer access. Background drawn from other fungi observations (target-group background) would correct for this, and is the natural next step. Its AUC is therefore likely optimistic.
 - **Static layers are ~1 km.** Slope and aspect at this scale are smoothed, which matters for montane species such as *M. snyderi*. Copernicus GLO-30/90 elevation would give finer terrain.
 - **Sc6 needs a lot of memory.** It uses all CPU cores but `cores_reserved` (8; at least one), and terra's temporary files go to R's session temp folder.

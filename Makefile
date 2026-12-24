@@ -16,6 +16,7 @@
 # live in config.R. Editing it reruns the steps that depend on it.
 # SPECIES=<label> runs another species from config.R without editing it,
 # e.g. make where SPECIES=M_snyderi
+# CORES=<n> sets how many worker processes Sc7 and Sc9 use (model_cores), e.g. make morels CORES=4
 #
 # Activate the conda environment first (conda activate sporacle), or point
 # RSCRIPT at another R, e.g. make test RSCRIPT="C:/Program Files/R/R-4.5.1/bin/Rscript.exe"
@@ -25,6 +26,10 @@ RSCRIPT ?= Rscript
 # Species override, passed to config.R
 ifneq ($(SPECIES),)
 export SPORACLE_SPECIES := $(SPECIES)
+endif
+# Worker-process override for Sc7 and Sc9 (model_cores in config.R)
+ifneq ($(CORES),)
+export SPORACLE_CORES := $(CORES)
 endif
 
 # Git Bash sets TMPDIR to a /c/... path that native Windows R cannot use; R then

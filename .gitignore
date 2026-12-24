@@ -2,6 +2,7 @@
 results/*
 !results/.gitkeep
 figures/
+output/
 Rplots.pdf
 
 # AgERA5 weather rasters (large, downloaded separately)
