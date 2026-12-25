@@ -215,19 +215,34 @@ make morels                      # both models, plus Sc9B, for both morels
 
 To add static covariates to the "when" model, set `when_static <- TRUE`. `make train` then runs Sc6C and writes its predictions to a folder ending in `_static`, next to the weather-only results.
 
-**First results** (2026-12-24, NASA POWER weather; where models with the default settings except `where_rf_ntree = 200`; when models with faster test settings: BRT learning rate 0.02 and 2,000 trees at most, 100 RF trees). Rerun with the defaults before relying on them.
+**Results** (2026-12-24, NASA POWER weather, default settings in config.R; `when_static` row from an earlier run with faster test settings: BRT learning rate 0.02 and 2,000 trees at most, 100 RF trees).
 
 | | *M. snyderi* | *M. americana* |
 |---|---|---|
 | GBIF records (North America, 2014–2025, ≤ 30 km uncertainty) | 906 | 5,173 |
 | After Sc1 / Sc2 | 668 / 557 | 4,551 / 3,190 |
 | "Where": presence cells (≤ 1 km) | 241 | 1,716 |
-| "Where": spatial-block AUC, BRT / RF / ensemble | 0.926 / 0.934 / 0.934 | 0.920 / 0.925 / 0.927 |
+| "Where": spatial-block AUC, mean of 4 folds, BRT / RF / ensemble | 0.926 / 0.934 / 0.934 | 0.921 / 0.925 / 0.927 |
+| "Where": ensemble AUC, range over folds | 0.890–0.960 | 0.923–0.936 |
 | "Where": top predictors (BRT) | soil clay and sand, tree cover, white-fir range | slippery-elm range, tree cover, soil pH |
-| "When": leave-one-year-out ensemble AUC, mean of 2014–2025 | 0.921 | 0.949 |
-| "When" with `when_static = TRUE` | 0.922 | |
+| "When": leave-one-year-out AUC, mean of 2014–2025, BRT / RF / ensemble | 0.920 / 0.925 / 0.924 | 0.947 / 0.948 / 0.949 |
+| "When" ensemble with `when_static = TRUE` (test settings) | 0.922 | |
 
-Adding static covariates to the "when" model changed *M. snyderi*'s AUC by 0.001: timing is carried by the weather, as the design predicts, and the static layers belong in the "where" model. The *M. snyderi* habitat map picks out the Sierra Nevada, Cascades, Klamath Mountains and northern Rockies. Host-tree ranges also act as a proxy for broad geography (e.g. eastern vs western North America), which their large influence for *M. americana* partly reflects.
+Adding static covariates to the "when" model changed *M. snyderi*'s AUC by 0.001: timing is carried by the weather, as the design predicts, and the static layers belong in the "where" model. The *M. snyderi* habitat map picks out the Sierra Nevada, Cascades, Klamath Mountains and northern Rockies; the *M. americana* map, the eastern deciduous forest from the Great Lakes to the Ozarks and Appalachians. Host-tree ranges also act as a proxy for broad geography (e.g. eastern vs western North America), which their large influence for *M. americana* (43% for slippery elm) partly reflects.
+
+**What the "where" model favours** (Sc9B partial dependence, *M. snyderi*). "Rise" is the highest partial suitability over the lowest, across the central 98% of the data:
+
+| Predictor | Favoured values | Rise | Presence cells, middle half | Study area, median |
+|---|---|---|---|---|
+| Soil clay (5–15 cm) | 8–12 % (peak 10 %); low above 15 % | 2.9× | 10–15 % | 23 % |
+| Soil sand | above 50 %, highest at 60–70 % | 1.5× | 42–59 % | 39 % |
+| Tree cover | above 0.85 of the 1 km cell | 9.9× | 0.87–0.99 | 0.01 |
+| White-fir range (Little) | inside | 3.2× | 47 % of cells inside | 5 % inside |
+| Elevation | up to ~1,600 m; low above 2,400 m | 1.3× | 1,180–1,870 m | 1,370 m |
+| TPI | valley bottoms and lower slopes (below −50 m) | 4.0× | −48 to +9 m | −1 m |
+| Slope | under 12° | 1.5× | 2–7° | 2° |
+
+That is sandy, low-clay, well-drained soil under closed forest within white fir's range, on gentle ground below about 2,000 m. These are associations at 1 km: valley bottoms and gentle slopes are also where observers walk.
 
 ## Known limitations
 
