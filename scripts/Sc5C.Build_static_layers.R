@@ -15,7 +15,10 @@ library(here) #Paths are relative to the project root
 source(here("config.R")) #Species, file names and settings
 library(terra)
 
-terraOptions(memfrac = terra_memfrac, tempdir = tempdir(), progress = 0)
+#todisk: keep every layer in a temporary file. terra judges each layer alone against memfrac, so
+#for a large study area (about 400 MB per layer for M. americana) the 20+ layers held at once
+#would otherwise exhaust memory
+terraOptions(memfrac = terra_memfrac, tempdir = tempdir(), progress = 0, todisk = TRUE)
 out_file <- from_root(files$static_layers)
 dir.create(dirname(out_file), recursive = TRUE, showWarnings = FALSE)
 cache_dir <- from_root(file.path(static_dir, "little"))
