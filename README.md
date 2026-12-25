@@ -12,7 +12,7 @@ Sporacle predicts the timing of ecological events, such as mushroom fruiting, at
 4. trains boosted regression trees (BRT), random forests (RF) and their ensemble, leaving one year out at a time to measure how well each model predicts,
 5. optionally checks the models in a region they were not trained on (Sc8).
 
-An extension (Sc0, Sc5C, Sc6C, Sc9, Sc9B) adds static covariates (topography, soil and trees) and a separate "where" model of habitat, starting with two morels, *Morchella snyderi* and *M. americana*, downloaded from GBIF. See [Extension](#extension-static-covariates-and-the-where-model).
+An extension (Sc0, Sc5C, Sc6C, Sc9, Sc9B, Sc9C) adds static covariates (topography, soil and trees) and a separate "where" model of habitat, starting with two morels, *Morchella snyderi* and *M. americana*, downloaded from GBIF. See [Extension](#extension-static-covariates-and-the-where-model).
 
 The bundled examples are *Craterellus tubaeformis* (winter chanterelle, the default throughout) and *Popillia japonica* (Japanese beetle), with *Pinus* records as a benchmark of observation effort.
 
@@ -47,6 +47,7 @@ install.R           installs cran-packages.txt; `--check` verifies everything lo
 | Sc8A / Sc8B | Regional evaluation: *C. tubaeformis* in Denmark and *P. japonica* in Italy | — |
 | Sc9 (extension) | "Where" model: observation locations vs random background, on the static covariates | — |
 | Sc9B (extension) | Partial dependence of the where model: the values of each covariate it favours (e.g. how much soil clay), with presence vs background values | — |
+| Sc9C (extension) | The where model's BRT predicted on every 30" (~1 km) cell, as a Google Earth overlay to view over satellite imagery | — |
 
 All paths are relative to the project root, through the [`here`](https://here.r-lib.org/) package and the `.here` marker file. Scripts work from any working directory.
 
@@ -181,7 +182,7 @@ Everything is written to `results/`, with `<species>` from `config.R`:
 
 Plots go to `figures/<species>_<script>.pdf` (Sc1, Sc2 and Sc3 each write one; Sc7 writes one per held-out year, `figures/<species>_Sc7_<year>.pdf`; Sc8A and Sc8B write `figures/Sc8A.pdf` and `figures/Sc8B.pdf`).
 
-Sc5B's weather cache goes to `data/power/` (git-ignored); `make clean` keeps it. The extension's downloads go to `data/gbif/` and `data/static/` (also git-ignored and kept by `make clean`), and Sc9 and Sc9B write `results/where_<species>/`: cross-validation AUCs, variable importance, the suitability map, the final BRT (`brt_model.rds`), and Sc9B's `partial_dependence.csv` and `response_summary.csv` (figure `figures/<species>_Sc9B.pdf`).
+Sc5B's weather cache goes to `data/power/` (git-ignored); `make clean` keeps it. The extension's downloads go to `data/gbif/` and `data/static/` (also git-ignored and kept by `make clean`), and Sc9 and Sc9B write `results/where_<species>/`: cross-validation AUCs, variable importance, the suitability map, the final BRT (`brt_model.rds`), Sc9B's `partial_dependence.csv` and `response_summary.csv` (figure `figures/<species>_Sc9B.pdf`), and Sc9C's full-resolution map `suitability_brt_30s.tif` and `google_earth/` folder.
 
 On the bundled data, `make test` produces 2,757 records after Sc1, 1,726 after Sc2 and 22,438 after Sc5 for *C. tubaeformis*, and 12,823, 10,308 and 134,004 for *P. japonica*. The counts after Sc2 match the paper's (1,726 and 10,308).
 
@@ -210,6 +211,7 @@ The candidate hosts are set per species in `host_trees`, as codes from Little's 
 make where SPECIES=M_snyderi     # Sc0 → Sc1 → Sc2 → Sc5C → Sc9
 make train SPECIES=M_snyderi     # "when" model: Sc0 → … → Sc5B → Sc6B → Sc7
 make where-response SPECIES=M_snyderi  # Sc9B: partial dependence of the where model
+make where-map SPECIES=M_snyderi       # Sc9C: ~1 km map for Google Earth
 make morels                      # both models, plus Sc9B, for both morels
 ```
 
@@ -243,6 +245,8 @@ Adding static covariates to the "when" model changed *M. snyderi*'s AUC by 0.001
 | Slope | under 12° | 1.5× | 2–7° | 2° |
 
 That is sandy, low-clay, well-drained soil under closed forest within white fir's range, on gentle ground below about 2,000 m. These are associations at 1 km: valley bottoms and gentle slopes are also where observers walk.
+
+**Google Earth map.** `make where-map` (Sc9C) predicts the final BRT on every 30" cell (Sc9's own map uses ~4.6 km cells for speed; about 4 minutes for *M. snyderi*) and writes `results/where_<species>/google_earth/`. Open `<species>_habitat.kml` in Google Earth Pro, or in Google Earth on the web (Projects → Open → Import KML file), keeping the folder's three files together. It shows the map over satellite imagery as a tiled overlay that sharpens to 1 km as you zoom in, a legend, and the records used to fit the model (cyan dots, named by date). Colours rank each cell against the cells where the species was recorded: a cell in the 75–100 percentile class scores at least as high as three quarters of them, one in the 10–25 class higher than only 10–25 % of them (`where_map_quantiles`); cells below the 10th percentile are left transparent. The map is BRT only: RF at full resolution would take hours for *M. americana*.
 
 ## Known limitations
 

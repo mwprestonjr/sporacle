@@ -95,6 +95,8 @@ where_folds <- 4          # spatial cross-validation folds (250 km cells assigne
 where_brt <- list(tree.complexity = 3, learning.rate = 0.005, n.folds = 4, bag.fraction = 0.66, max.trees = 7500)
 where_rf_ntree <- 1000
 where_map_aggregate <- 5  # map on 5 x 5 cells of 30" (~4 km) to keep prediction time reasonable
+where_map_quantiles <- c(0.10, 0.25, 0.50, 0.75) # Sc9C Google Earth map: colour classes start at these quantiles of the
+                          # BRT suitability at the record cells; cells below the first are not drawn
 
 ## Computing -------------------------------------------------------------------
 seed <- 0                 # random seed for Sc2-Sc7
@@ -141,7 +143,8 @@ if (sys.nframe() == 0) {
     GBIF = if (species %in% names(gbif_species)) "yes" else "no", STATIC_LAYERS = files$static_layers,
     FEATURES_STATIC = files$features_static, MODEL_INPUT = files$model_input,
     WHERE_DONE = file.path(files$where_dir, "brt_model.rds"),
-    WHERE_RESPONSE = file.path(files$where_dir, "response_summary.csv"))
+    WHERE_RESPONSE = file.path(files$where_dir, "response_summary.csv"),
+    WHERE_MAP = file.path(files$where_dir, "google_earth", paste0(species, "_habitat.kml")))
   if (any(grepl(" ", make_vars))) stop("config.R: paths used by the Makefile must not contain spaces")
   cat(sprintf("%s := %s\n", names(make_vars), make_vars), sep = "")
 }

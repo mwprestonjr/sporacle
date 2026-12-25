@@ -11,7 +11,8 @@
 #   make static        Sc5C: topography, soil and tree layers for the study area
 #   make where         Sc9: "where" model on the static layers
 #   make where-response  Sc9B: partial dependence of the where model (ideal value of each covariate)
-#   make morels        pipeline, where model and its partial dependence for M. snyderi and M. americana
+#   make where-map     Sc9C: ~1 km habitat map as a Google Earth overlay
+#   make morels        pipeline, where model, its partial dependence and Google Earth map for both morels
 #
 # Settings (species, weather source, temporal correction, model parameters)
 # live in config.R. Editing it reruns the steps that depend on it.
@@ -58,7 +59,7 @@ FEATURE_INPUTS := $(PREPARED) $(POWER_DONE)
 FEATURE_SCRIPT := scripts/Sc6B.Extract_features_from_point_weather.R
 endif
 
-.PHONY: all help install check test observations dedup spatial temporal prepare weather features train pipeline static static-features where where-response morels era5-check clean
+.PHONY: all help install check test observations dedup spatial temporal prepare weather features train pipeline static static-features where where-response where-map morels era5-check clean
 
 all: help
 
@@ -140,10 +141,15 @@ where-response: $(WHERE_RESPONSE)
 $(WHERE_RESPONSE): $(WHERE_DONE)
 	"$(RSCRIPT)" "scripts/Sc9B.Where_partial_dependence.R"
 
+# Step 9C (extension): the final BRT predicted on every 30" cell, as a Google Earth overlay
+where-map: $(WHERE_MAP)
+$(WHERE_MAP): $(WHERE_DONE)
+	"$(RSCRIPT)" "scripts/Sc9C.Map_where_Google_Earth.R"
+
 # Both morels: "when" model (pipeline) and "where" model
 morels: check
-	$(MAKE) train where where-response SPECIES=M_snyderi
-	$(MAKE) train where where-response SPECIES=M_americana
+	$(MAKE) train where where-response where-map SPECIES=M_snyderi
+	$(MAKE) train where where-response where-map SPECIES=M_americana
 
 era5-check:
 	@for v in Tmean Tmin Tmax Precip Wind Snow; do \
