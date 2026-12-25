@@ -12,7 +12,7 @@ Sporacle predicts the timing of ecological events, such as mushroom fruiting, at
 4. trains boosted regression trees (BRT), random forests (RF) and their ensemble, leaving one year out at a time to measure how well each model predicts,
 5. optionally checks the models in a region they were not trained on (Sc8).
 
-An extension (Sc0, Sc5C, Sc6C, Sc9) adds static covariates (topography, soil and trees) and a separate "where" model of habitat, starting with two morels, *Morchella snyderi* and *M. americana*, downloaded from GBIF. See [Extension](#extension-static-covariates-and-the-where-model).
+An extension (Sc0, Sc5C, Sc6C, Sc9, Sc9B) adds static covariates (topography, soil and trees) and a separate "where" model of habitat, starting with two morels, *Morchella snyderi* and *M. americana*, downloaded from GBIF. See [Extension](#extension-static-covariates-and-the-where-model).
 
 The bundled examples are *Craterellus tubaeformis* (winter chanterelle, the default throughout) and *Popillia japonica* (Japanese beetle), with *Pinus* records as a benchmark of observation effort.
 
@@ -46,6 +46,7 @@ install.R           installs cran-packages.txt; `--check` verifies everything lo
 | Sc7 | Train and evaluate BRT, RF and ensemble models, leaving one year out | — |
 | Sc8A / Sc8B | Regional evaluation: *C. tubaeformis* in Denmark and *P. japonica* in Italy | — |
 | Sc9 (extension) | "Where" model: observation locations vs random background, on the static covariates | — |
+| Sc9B (extension) | Partial dependence of the where model: the values of each covariate it favours (e.g. how much soil clay), with presence vs background values | — |
 
 All paths are relative to the project root, through the [`here`](https://here.r-lib.org/) package and the `.here` marker file. Scripts work from any working directory.
 
@@ -180,7 +181,7 @@ Everything is written to `results/`, with `<species>` from `config.R`:
 
 Plots go to `figures/<species>_<script>.pdf` (Sc1, Sc2 and Sc3 each write one; Sc7 writes one per held-out year, `figures/<species>_Sc7_<year>.pdf`; Sc8A and Sc8B write `figures/Sc8A.pdf` and `figures/Sc8B.pdf`).
 
-Sc5B's weather cache goes to `data/power/` (git-ignored); `make clean` keeps it. The extension's downloads go to `data/gbif/` and `data/static/` (also git-ignored and kept by `make clean`), and Sc9 writes `results/where_<species>/`.
+Sc5B's weather cache goes to `data/power/` (git-ignored); `make clean` keeps it. The extension's downloads go to `data/gbif/` and `data/static/` (also git-ignored and kept by `make clean`), and Sc9 and Sc9B write `results/where_<species>/`: cross-validation AUCs, variable importance, the suitability map, the final BRT (`brt_model.rds`), and Sc9B's `partial_dependence.csv` and `response_summary.csv` (figure `figures/<species>_Sc9B.pdf`).
 
 On the bundled data, `make test` produces 2,757 records after Sc1, 1,726 after Sc2 and 22,438 after Sc5 for *C. tubaeformis*, and 12,823, 10,308 and 134,004 for *P. japonica*. The counts after Sc2 match the paper's (1,726 and 10,308).
 
@@ -208,7 +209,8 @@ The candidate hosts are set per species in `host_trees`, as codes from Little's 
 ```sh
 make where SPECIES=M_snyderi     # Sc0 → Sc1 → Sc2 → Sc5C → Sc9
 make train SPECIES=M_snyderi     # "when" model: Sc0 → … → Sc5B → Sc6B → Sc7
-make morels                      # both models for both morels
+make where-response SPECIES=M_snyderi  # Sc9B: partial dependence of the where model
+make morels                      # both models, plus Sc9B, for both morels
 ```
 
 To add static covariates to the "when" model, set `when_static <- TRUE`. `make train` then runs Sc6C and writes its predictions to a folder ending in `_static`, next to the weather-only results.

@@ -154,10 +154,12 @@ suitability <- c(brt_map, rf_map, (brt_map + rf_map) / 2)
 names(suitability) <- c("brt", "rf", "ensemble")
 writeRaster(suitability, file.path(out_dir, "suitability.tif"), overwrite = TRUE, gdal = c("COMPRESS=DEFLATE"))
 
-plot(suitability[["ensemble"]], main = sprintf("%s habitat suitability (ensemble)", species))
+plot(suitability[["ensemble"]], main = sprintf("%s habitat suitability (ensemble)", gsub("_", ". ", species)))
 points(presence$x, presence$y, pch = 20, cex = 0.3)
 par(mar = c(4, 9, 3, 1)) #room for the predictor names
 barplot(rev(importance$brt_relative_influence), names.arg = rev(importance$predictor), horiz = TRUE, las = 1,
 	cex.names = 0.6, main = "BRT relative influence (%)")
-dev.off()
+invisible(dev.off())
+#Final BRT and its training data, for Sc9B's partial dependence. Written last: the Makefile's marker that Sc9 finished
+saveRDS(list(brt = brt_model, model_data = model_data), file.path(out_dir, "brt_model.rds"))
 cat("Wrote", files$where_dir, "\n")

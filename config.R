@@ -140,7 +140,8 @@ if (sys.nframe() == 0) {
     PREPARED = files$prepared, POWER_DONE = files$power_index, FEATURES = files$features,
     GBIF = if (species %in% names(gbif_species)) "yes" else "no", STATIC_LAYERS = files$static_layers,
     FEATURES_STATIC = files$features_static, MODEL_INPUT = files$model_input,
-    WHERE_DONE = file.path(files$where_dir, "AUC_spatial_blocks.csv"))
+    WHERE_DONE = file.path(files$where_dir, "brt_model.rds"),
+    WHERE_RESPONSE = file.path(files$where_dir, "response_summary.csv"))
   if (any(grepl(" ", make_vars))) stop("config.R: paths used by the Makefile must not contain spaces")
   cat(sprintf("%s := %s\n", names(make_vars), make_vars), sep = "")
 }
