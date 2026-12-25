@@ -12,7 +12,7 @@ Sporacle predicts the timing of ecological events, such as mushroom fruiting, at
 4. trains boosted regression trees (BRT), random forests (RF) and their ensemble, leaving one year out at a time to measure how well each model predicts,
 5. optionally checks the models in a region they were not trained on (Sc8).
 
-An extension (Sc0, Sc5C, Sc6C, Sc9, Sc9B, Sc9C) adds static covariates (topography, soil and trees) and a separate "where" model of habitat, starting with two morels, *Morchella snyderi* and *M. americana*, downloaded from GBIF. See [Extension](#extension-static-covariates-and-the-where-model).
+An extension (Sc0, Sc5C, Sc6C, Sc9–Sc9C, Sc10A–Sc10C) adds static covariates (topography, soil and trees) and a separate "where" model of habitat, starting with two morels, *Morchella snyderi* and *M. americana*, downloaded from GBIF. See [Extension](#extension-static-covariates-and-the-where-model).
 
 The bundled examples are *Craterellus tubaeformis* (winter chanterelle, the default throughout) and *Popillia japonica* (Japanese beetle), with *Pinus* records as a benchmark of observation effort.
 
@@ -48,6 +48,9 @@ install.R           installs cran-packages.txt; `--check` verifies everything lo
 | Sc9 (extension) | "Where" model: observation locations vs random background, on the static covariates | — |
 | Sc9B (extension) | Partial dependence of the where model: the values of each covariate it favours (e.g. how much soil clay), with presence vs background values | — |
 | Sc9C (extension) | The where model's BRT predicted on every 30" (~1 km) cell, as a Google Earth overlay to view over satellite imagery | — |
+| Sc10A (extension) | Static layers at 3" (~90 m) for one region (California): Copernicus DEM, SoilGrids 250 m, PRISM climate, SNODAS snowpack, Hansen canopy cover | — |
+| Sc10B (extension) | Fine-resolution where model (BRT) on the region's precise records, with block cross-validation and a transfer test to the map region | — |
+| Sc10C (extension) | The fine model mapped on the map region (southern California mountains) at ~90 m, for Google Earth | — |
 
 All paths are relative to the project root, through the [`here`](https://here.r-lib.org/) package and the `.here` marker file. Scripts work from any working directory.
 
@@ -98,7 +101,8 @@ All settings live in [config.R](config.R), which every script sources and the Ma
 | `weather_source` | `"power"` | `"power"` for NASA POWER point data or `"era5"` for AgERA5 rasters (see Inputs) |
 | `use_temporal_correction` | `FALSE` | Whether Sc5 uses the temporally corrected records (runs Sc3 + Sc4, needs AgERA5) |
 | `n_pseudo_absences` | `12` | Random dates per observation |
-| `brt`, `rf_ntree`, `correlation_cutoff` | paper's values | Model settings for Sc7 |
+| `brt`, `rf_ntree`, `correlation_cutoff` | paper's values | Model settings for Sc7 (the cutoff also applies to the where models) |
+| `climate_layers`, `where_keep_predictors` | 4 layers; winter and spring precipitation | Climate layers of the where models, and predictors the correlation filter must keep |
 | `seed`, `cores_reserved`, `terra_memfrac` | `0`, `8`, `0.3` | Random seed and Sc6's CPU and memory use |
 | `when_static` | `FALSE` | Add the static covariates to Sc7's "when" model (see Extension) |
 | `model_cores` | all cores but one | Sc7 fits the held-out years in parallel, one R worker process per year, up to this many (at most 7 for 2015–2021); `1` runs them one after another; `make ... CORES=4` (or the `SPORACLE_CORES` environment variable) overrides it without editing config.R. Each year gets its own random stream, so results do not depend on this value. Sc9 runs its cross-validation folds and final fit the same way |
@@ -201,6 +205,7 @@ The paper's design compares each observation with random dates at the same place
 |---|---|---|
 | Topography | `elevation` (m), `slope` (°), `northness` and `eastness` (cosine and sine of aspect), `tpi` (topographic position), `tri` (ruggedness) | WorldClim 2.1 elevation, from SRTM; derived with `terra::terrain` |
 | Soil | `soil_phh2o` (pH), `soil_soc` (organic carbon), `soil_nitrogen`, `soil_clay`, `soil_sand` at 5–15 cm (`soil_variables`, `soil_depth`) | SoilGrids 2.0 (ISRIC), aggregated to 30" by the geodata project |
+| Climate | `tmean_annual` (°C), `precip_winter` (December–February, mm), `precip_spring` (March–May, mm), `snow_share` (share of the year's precipitation falling in months with mean temperature ≤ 0 °C, `snow_threshold_c`: rain vs snow) (`climate_layers`) | WorldClim 2.1 monthly normals, 1970–2000, from the geodata project's 30° tiles (cached in `data/static/worldclim/`) |
 | Trees | `tree_cover` (fraction); `host_<code>`, 1 inside the mapped range of each candidate host tree; `host_n`, the number of hosts whose range covers the cell | ESA WorldCover 2020 via geodata; Little's *Atlas of United States Trees* range maps (USGS, public domain; [GitHub copy](https://github.com/wpetry/USTreeAtlas)) |
 
 The candidate hosts are set per species in `host_trees`, as codes from Little's atlas (`Little_datatable.csv` in the GitHub copy). They are a starting point from the morel literature: Douglas-fir, ponderosa pine, grand and white fir and western larch for *M. snyderi*; elms, ashes, tulip tree, eastern cottonwood and sycamore for *M. americana*. Edit them freely. Little's maps cover the USA, Canada and northern Mexico, and outside that area a 0 means "not mapped".
@@ -212,12 +217,13 @@ make where SPECIES=M_snyderi     # Sc0 → Sc1 → Sc2 → Sc5C → Sc9
 make train SPECIES=M_snyderi     # "when" model: Sc0 → … → Sc5B → Sc6B → Sc7
 make where-response SPECIES=M_snyderi  # Sc9B: partial dependence of the where model
 make where-map SPECIES=M_snyderi       # Sc9C: ~1 km map for Google Earth
+make fine-map SPECIES=M_snyderi        # Sc10A-C: ~90 m model for California, mapped for southern California
 make morels                      # both models, plus Sc9B, for both morels
 ```
 
 To add static covariates to the "when" model, set `when_static <- TRUE`. `make train` then runs Sc6C and writes its predictions to a folder ending in `_static`, next to the weather-only results.
 
-**Results** (2026-12-24, NASA POWER weather, default settings in config.R; `when_static` row from an earlier run with faster test settings: BRT learning rate 0.02 and 2,000 trees at most, 100 RF trees).
+**Results** (2026-12-24, NASA POWER weather, default settings in config.R, before the climate layers were added: the WorldClim server was unavailable, so the 1 km where models have not yet been rerun with them; `when_static` row from an earlier run with faster test settings: BRT learning rate 0.02 and 2,000 trees at most, 100 RF trees).
 
 | | *M. snyderi* | *M. americana* |
 |---|---|---|
@@ -248,6 +254,36 @@ That is sandy, low-clay, well-drained soil under closed forest within white fir'
 
 **Google Earth map.** `make where-map` (Sc9C) predicts the final BRT on every 30" cell (Sc9's own map uses ~4.6 km cells for speed; about 4 minutes for *M. snyderi*) and writes `results/where_<species>/google_earth/`. Open `<species>_habitat.kml` in Google Earth Pro, or in Google Earth on the web (Projects → Open → Import KML file), keeping the folder's three files together. It shows the map over satellite imagery as a tiled overlay that sharpens to 1 km as you zoom in, a legend, and the records used to fit the model (cyan dots, named by date). Colours rank each cell against the cells where the species was recorded: a cell in the 75–100 percentile class scores at least as high as three quarters of them, one in the 10–25 class higher than only 10–25 % of them (`where_map_quantiles`); cells below the 10th percentile are left transparent. The map is BRT only: RF at full resolution would take hours for *M. americana*.
 
+**Correlation filter.** Both where models drop predictors until no pair correlates above `correlation_cutoff` (0.8), except those in `where_keep_predictors` (winter and spring precipitation), which always stay; a predictor correlated above the cutoff with one of them is dropped instead. Winter and spring precipitation correlate at about 0.96 with each other in California, so the model splits their influence between them.
+
+### Fine model: California at ~90 m (Sc10A–C)
+
+Southern California has too few precise records to train a model on its own (9 presence cells at 90 m), so the fine model is trained on all of California (`fine_train_region`) and mapped on the southern California mountains (`fine_map_region`: Transverse and Peninsular Ranges).
+
+**Layers** (Sc10A), on a 3 arc-second grid aligned with the Copernicus DEM, in `data/static/fine/<species>_fine_layers.tif` (about 4.4 GB, plus 2.5 GB of cached downloads in `data/static/fine/`; the first run takes about 40 minutes, mostly downloads):
+
+| Type | Layers | Source |
+|---|---|---|
+| Topography | as at 1 km | Copernicus GLO-90 DEM (AWS open data) |
+| Soil | as at 1 km | SoilGrids 2.0 at 250 m, read from ISRIC's native files and projected to the grid |
+| Climate | as at 1 km, plus `snowpack_apr1`: mean April 1 snow water equivalent (mm), 2004–2024 (`snodas_years`) | PRISM 1991–2020 monthly normals at 800 m; NOAA SNODAS (NSIDC G02158) |
+| Trees | `tree_cover`: canopy cover in 2000 with pixels lost since then set to 0, averaged from 30 m; host ranges as at 1 km | Hansen Global Forest Change v1.12; Little's range maps |
+
+**Model** (Sc10B): GBIF records in the training region within 100 m (`fine_max_uncertainty_m`) or with no stated uncertainty, one per 3" cell, against 10,000 background cells. Evaluation is by 0.5° spatial blocks in 4 folds, plus a transfer test: a model trained outside the map region is tested on the records inside it. Writes `results/fine_<species>/` (AUC.csv, variable_importance.csv, brt_model.rds).
+
+**Map** (Sc10C): the final BRT predicted on every 3" cell of the map region (2,880 × 4,319 cells), in `results/fine_<species>/suitability_brt_3s.tif` and `google_earth/<species>_fine_habitat.kml` for Google Earth Pro. Colours are as in the 1 km map; the records shown are the precise ones in the map region.
+
+**Results** (*M. snyderi*, 2026-12-25): 379 records in California, of which 191 are precise, giving 170 presence cells, 9 of them in the map region.
+
+| | |
+|---|---|
+| Block cross-validation AUC, 4 folds | 0.960, 0.961, 0.981, 0.964 |
+| Transfer test AUC (trained outside southern California, 9 presences vs 686 background cells) | 0.968 |
+| Transfer test: southern California records score above this share of the region's background | 84–100 % (median 99 %) |
+| Top predictors (BRT relative influence, %) | April 1 snowpack 15.7, soil sand 13.8, ruggedness (TRI) 12.6, winter precipitation 11.1, tree cover 9.8, white-fir range 9.1, mean temperature 8.4, spring precipitation 6.1 |
+
+The transfer test rests on 9 records, so it shows that the model ranks known southern California sites highly, not how precise its map is. Elevation, slope, soil organic carbon, pH and clay were dropped by the correlation filter: elevation tracks mean temperature (r = −0.86), and organic carbon tracks precipitation.
+
 ## Known limitations
 
 - **Sc8A and Sc8B need edits before they run.** They read two feature files whose names were never filled in (`read.table("...csv")`). They also call `raster::getData()`, which has been removed from `raster`. Use `geodata::gadm()` instead.
@@ -257,7 +293,8 @@ That is sandy, low-clay, well-drained soil under closed forest within white fir'
 - **Sc7's `bag.fraction` is 66, not 0.66.** `gbm.step` expects a proportion; the paper describes "a bag fraction of 66%". `config.R` keeps the original code's value; change `brt$bag.fraction` to `0.66` to match the paper's description.
 - **Sc7 uses one worker process per year.** Each worker loads its own copy of the training data, so memory use grows with `model_cores`; lower it (e.g. `make morels CORES=4`) if the machine runs short.
 - **The "where" model learns observer behaviour as well as habitat.** Its background is random across the study area, but iNaturalist observations cluster near roads, towns and trails, so tree cover or soil near settlements can stand in for observer access. Background drawn from other fungi observations (target-group background) would correct for this, and is the natural next step. Its AUC is therefore likely optimistic.
-- **Static layers are ~1 km.** Slope and aspect at this scale are smoothed, which matters for montane species such as *M. snyderi*. Copernicus GLO-30/90 elevation would give finer terrain.
+- **Static layers are ~1 km.** Slope and aspect at this scale are smoothed, which matters for montane species such as *M. snyderi*. The fine model (Sc10A–C) uses 90 m layers, for California only.
+- **The climate layers are long-term normals** (WorldClim 1970–2000, PRISM 1991–2020): they describe where a species can occur, not a given year. Year-to-year weather is the "when" model's job. `snow_share` is a monthly proxy: a month averaging just above 0 °C can still bring much of its precipitation as snow.
 - **Sc6 needs a lot of memory.** It uses all CPU cores but `cores_reserved` (8; at least one), and terra's temporary files go to R's session temp folder.
 
 ## Acknowledgments

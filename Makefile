@@ -12,6 +12,7 @@
 #   make where         Sc9: "where" model on the static layers
 #   make where-response  Sc9B: partial dependence of the where model (ideal value of each covariate)
 #   make where-map     Sc9C: ~1 km habitat map as a Google Earth overlay
+#   make fine-map      Sc10A-C: ~90 m model trained on California, mapped for southern California (SPECIES=M_snyderi)
 #   make morels        pipeline, where model, its partial dependence and Google Earth map for both morels
 #
 # Settings (species, weather source, temporal correction, model parameters)
@@ -59,7 +60,7 @@ FEATURE_INPUTS := $(PREPARED) $(POWER_DONE)
 FEATURE_SCRIPT := scripts/Sc6B.Extract_features_from_point_weather.R
 endif
 
-.PHONY: all help install check test observations dedup spatial temporal prepare weather features train pipeline static static-features where where-response where-map morels era5-check clean
+.PHONY: all help install check test observations dedup spatial temporal prepare weather features train pipeline static static-features where where-response where-map fine-layers fine-where fine-map morels era5-check clean
 
 all: help
 
@@ -145,6 +146,17 @@ $(WHERE_RESPONSE): $(WHERE_DONE)
 where-map: $(WHERE_MAP)
 $(WHERE_MAP): $(WHERE_DONE)
 	"$(RSCRIPT)" "scripts/Sc9C.Map_where_Google_Earth.R"
+
+# Steps 10A-10C (extension): fine-resolution where model (fine_* settings in config.R)
+fine-layers: $(FINE_LAYERS)
+$(FINE_LAYERS): config.R
+	"$(RSCRIPT)" "scripts/Sc10A.Build_fine_layers.R"
+fine-where: $(FINE_DONE)
+$(FINE_DONE): $(FINE_LAYERS) $(OBSERVATIONS) config.R
+	"$(RSCRIPT)" "scripts/Sc10B.Train_fine_where_model.R"
+fine-map: $(FINE_MAP)
+$(FINE_MAP): $(FINE_DONE)
+	"$(RSCRIPT)" "scripts/Sc10C.Map_fine_Google_Earth.R"
 
 # Both morels: "when" model (pipeline) and "where" model
 morels: check

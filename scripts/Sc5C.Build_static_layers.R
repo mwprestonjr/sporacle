@@ -6,6 +6,8 @@
 #Sources (read remotely: only the study area is transferred, not the global files):
 #  Topography: WorldClim 2.1 elevation, 30 arc-seconds (from SRTM); slope, aspect, TPI and TRI derived here
 #  Soil:       SoilGrids 2.0 (ISRIC), aggregated to 30 arc-seconds by the geodata project
+#  Climate:    WorldClim 2.1 monthly normals (1970-2000), 30 arc-seconds, from the geodata project's
+#              30-degree tiles (downloaded to static_dir/worldclim); climate_layers derived here
 #  Trees:      ESA WorldCover 2020 tree-cover fraction, aggregated to 30 arc-seconds by the geodata project;
 #              host-tree ranges from Little's "Atlas of United States Trees" (USGS digitization, public domain)
 rm(list = ls())
@@ -14,6 +16,7 @@ rm(list = ls())
 library(here) #Paths are relative to the project root
 source(here("config.R")) #Species, file names and settings
 library(terra)
+source(here("scripts", "static_helpers.R")) #climate layers
 
 #todisk: keep every layer in a temporary file. terra judges each layer alone against memfrac, so
 #for a large study area (about 400 MB per layer for M. americana) the 20+ layers held at once
@@ -40,7 +43,7 @@ layer_names <- static_layer_names(hosts)
 #(recorded in a .settings file next to the layers)
 settings_file <- paste0(out_file, ".settings")
 settings <- c(sprintf("extent: %.6f %.6f %.6f %.6f", xmin(study_area), xmax(study_area), ymin(study_area), ymax(study_area)),
-	paste("layers:", paste(layer_names, collapse = " ")), paste("soil_depth:", soil_depth))
+	paste("layers:", paste(layer_names, collapse = " ")), paste("soil_depth:", soil_depth), paste("snow_threshold_c:", snow_threshold_c))
 if (file.exists(out_file) && file.exists(settings_file) && identical(readLines(settings_file), settings)) {
 	cat("Static layers already built for this area and settings:", files$static_layers, "\n")
 	Sys.setFileTime(out_file, Sys.time()) #Up to date for make
@@ -83,6 +86,12 @@ soil <- rast(lapply(soil_variables, function(v)
 	read_remote(sprintf("/vsicurl/%s/geodata/soil/soilgrids/%s_%s_mean_30s.tif", geodata_url, v, soil_depth),
 		paste0("soil_", v))))
 
+##### CLIMATE #####
+cat("Climate: WorldClim 2.1 monthly normals\n")
+worldclim <- worldclim_monthly(study_area, from_root(file.path(static_dir, "worldclim")))
+climate <- derive_climate(worldclim$tavg, worldclim$prec)
+if (!compareGeom(climate, elevation, stopOnError = FALSE)) climate <- resample(climate, elevation, method = "bilinear")
+
 ##### TREES #####
 cat("Tree cover\n")
 tree_cover <- read_remote(paste0("/vsicurl/", geodata_url, "/geodata/landuse/WorldCover_trees_30s.tif"), "tree_cover")
@@ -111,7 +120,7 @@ if (length(hosts) > 0) {
 }
 
 ##### SAVE #####
-static_layers <- c(topography, soil, trees)
+static_layers <- c(topography, soil, climate, trees)
 #Sea and lakes have no elevation: mask every layer to land
 static_layers <- mask(static_layers, elevation)
 if (!identical(names(static_layers), layer_names)) stop("Layer names ", paste(names(static_layers), collapse = " "), " differ from config.R: ", paste(layer_names, collapse = " "))

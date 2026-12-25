@@ -56,19 +56,30 @@ era5_dir <- "data/era5"            # subfolders Tmean, Tmin, Tmax, Precip, Wind,
 era5_first_day <- "2014-01-01"     # date of the first raster in each era5_dir subfolder
 
 ## Static covariates (Sc5C, Sc6C, Sc9) -----------------------------------------
-# Topography, soil and trees on a 30 arc-second (~1 km) grid over the records plus a buffer
+# Topography, soil, climate and trees on a 30 arc-second (~1 km) grid over the records plus a buffer
 static_dir <- "data/static"
 static_buffer_deg <- 1
 soil_variables <- c("phh2o", "soc", "nitrogen", "clay", "sand") # SoilGrids: pH, organic carbon, nitrogen, clay, sand
 soil_depth <- "5-15cm"            # one of 0-5cm, 5-15cm, 15-30cm, 30-60cm, 60-100cm, 100-200cm
+# Climate (both where models): annual mean temperature, December-February and March-May precipitation,
+# and the share of precipitation falling in months with mean temperature <= snow_threshold_c (rain vs
+# snow). From WorldClim 2.1 normals at 1 km (Sc5C) and PRISM 1991-2020 normals at 800 m (Sc10A).
+climate_layers <- c("tmean_annual", "precip_winter", "precip_spring", "snow_share")
+snow_threshold_c <- 0
+# Predictors the where models keep whatever the correlation filter says: other predictors that
+# correlate above correlation_cutoff with one of these are dropped instead
+where_keep_predictors <- c("precip_winter", "precip_spring")
+# Snowpack (fine model only; SNODAS covers the conterminous US): mean April 1 snow water equivalent
+snodas_years <- 2004:2024
 # Candidate host trees per species: codes of Little's range maps (see README). Edit freely.
 host_trees <- list(
   M_snyderi = c("pseumenz", "pinupond", "abiegran", "abieconc", "lariocci"),  # Douglas-fir, ponderosa pine, grand fir, white fir, western larch
   M_americana = c("ulmuamer", "ulmurubr", "fraxamer", "fraxpenn", "lirituli", "popudelt", "platocci") # elms, ashes, tulip tree, cottonwood, sycamore
 )
 # Names of the static layers, in file order (Sc5C writes them; Sc6C, Sc7 and Sc9 read them)
-static_layer_names <- function(hosts = host_trees[[species]]) c(
+static_layer_names <- function(hosts = host_trees[[species]], snowpack = FALSE) c(
   "elevation", "slope", "northness", "eastness", "tpi", "tri", paste0("soil_", soil_variables),
+  climate_layers, if (snowpack) "snowpack_apr1",
   "tree_cover", if (length(hosts) > 0) c("host_n", paste0("host_", hosts)))
 # Add the static covariates to the "when" model (Sc7). Same place, different dates, so they act
 # only through interactions with the weather; FALSE reproduces the paper's predictor set.
@@ -98,6 +109,18 @@ where_map_aggregate <- 5  # map on 5 x 5 cells of 30" (~4 km) to keep prediction
 where_map_quantiles <- c(0.10, 0.25, 0.50, 0.75) # Sc9C Google Earth map: colour classes start at these quantiles of the
                           # BRT suitability at the record cells; cells below the first are not drawn
 
+## Fine-resolution "where" model (Sc10A-Sc10C) -----------------------------------
+# Trains at 3 arc-seconds (~90 m) on the records in fine_train_region and maps fine_map_region.
+# Regions are c(lon min, lon max, lat min, lat max). Meant for M_snyderi in California.
+fine_train_region <- c(-124.5, -114.1, 32.5, 42.0) # California (bounding box)
+fine_map_region <- c(-119.6, -116.0, 32.6, 35.0)   # southern California mountains: Transverse and Peninsular Ranges
+fine_max_uncertainty_m <- 100 # presences: only records this precise (or with no stated uncertainty)
+fine_background <- 10000  # random background cells in the training region
+fine_block_deg <- 0.5     # spatial cross-validation blocks (~50 km)
+fine_folds <- 4
+fine_dir <- "data/static/fine" # downloads (DEM, tree cover, PRISM, SNODAS: about 3 GB for California) and the layers
+hansen_version <- "GFC-2024-v1.12" # Hansen Global Forest Change release (tree cover 2000, loss to 2024)
+
 ## Computing -------------------------------------------------------------------
 seed <- 0                 # random seed for Sc2-Sc7
 model_cores <- as.integer(Sys.getenv("SPORACLE_CORES", max(1, parallel::detectCores() - 1))) # override: make CORES=4 or SPORACLE_CORES; Sc7 fits the held-out years (and Sc9 its folds) in parallel
@@ -120,7 +143,9 @@ files <- list(
   features = sprintf("results/Extracted_features_%s%s.csv", if (weather_source == "power") "POWER_" else "", run_name), # Sc6/Sc6B
   predictions_dir = sprintf("results/predictions_%s_%s%s", run_name, weather_source, if (when_static) "_static" else ""), # Sc7
   static_layers = sprintf("%s/%s_static_layers.tif", static_dir, species),                              # Sc5C
-  where_dir = sprintf("results/where_%s", species)                                                     # Sc9
+  where_dir = sprintf("results/where_%s", species),                                                    # Sc9
+  fine_layers = sprintf("%s/%s_fine_layers.tif", fine_dir, species),                                  # Sc10A
+  fine_dir_out = sprintf("results/fine_%s", species)                                                   # Sc10B
 )
 files$sc5_input <- if (use_temporal_correction) files$temporal else files$spatial
 files$features_static <- sub("\\.csv$", "_static.csv", files$features)                                 # Sc6C
@@ -144,7 +169,10 @@ if (sys.nframe() == 0) {
     FEATURES_STATIC = files$features_static, MODEL_INPUT = files$model_input,
     WHERE_DONE = file.path(files$where_dir, "brt_model.rds"),
     WHERE_RESPONSE = file.path(files$where_dir, "response_summary.csv"),
-    WHERE_MAP = file.path(files$where_dir, "google_earth", paste0(species, "_habitat.kml")))
+    WHERE_MAP = file.path(files$where_dir, "google_earth", paste0(species, "_habitat.kml")),
+    FINE_LAYERS = files$fine_layers,
+    FINE_DONE = file.path(files$fine_dir_out, "brt_model.rds"),
+    FINE_MAP = file.path(files$fine_dir_out, "google_earth", paste0(species, "_fine_habitat.kml")))
   if (any(grepl(" ", make_vars))) stop("config.R: paths used by the Makefile must not contain spaces")
   cat(sprintf("%s := %s\n", names(make_vars), make_vars), sep = "")
 }

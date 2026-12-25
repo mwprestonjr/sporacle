@@ -9,6 +9,7 @@ rm(list = ls())
 #Load libraries
 library(here) #Paths are relative to the project root
 source(here("config.R")) #Species, file names and settings
+source(here("scripts/static_helpers.R")) #filter_predictors
 library(terra)
 library(dismo)
 library(gbm) #summary() and predict() methods for the BRT models fitted on worker processes
@@ -46,11 +47,9 @@ points <- points[complete.cases(points), ]
 cat(sprintf("%d presence cells and %d background cells with complete covariates\n", sum(points$dependent == 1), sum(points$dependent == 0)))
 
 #Predictors: drop constant layers (e.g. a host range absent from the area), then highly correlated ones
-predictors <- points[, names(static_layers)]
-predictors <- predictors[, sapply(predictors, function(v) length(unique(v)) > 1), drop = FALSE]
-high_corr <- findCorrelation(cor(predictors), cutoff = correlation_cutoff, exact = TRUE)
-if (length(high_corr) > 0) predictors <- predictors[, -high_corr, drop = FALSE]
-predictor_names <- names(predictors)
+#(keeping where_keep_predictors)
+predictor_names <- filter_predictors(points[, names(static_layers)], correlation_cutoff, where_keep_predictors)
+predictors <- points[, predictor_names]
 cat("Predictors:", predictor_names, "\n")
 model_data <- data.frame(dependent = points$dependent, predictors)
 
