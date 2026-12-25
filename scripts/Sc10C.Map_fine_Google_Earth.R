@@ -31,7 +31,6 @@ records <- records[(is.na(records$uncertainty_m) | records$uncertainty_m <= fine
 	records$longitude >= fine_map_region[1] & records$longitude <= fine_map_region[2] &
 	records$latitude >= fine_map_region[3] & records$latitude <= fine_map_region[4], ]
 
-species_name <- gsub("_", ". ", species)
 kml_file <- write_google_earth(suitability, record_values, records, where_map_quantiles,
 	ge_dir = file.path(out_dir, "google_earth"), prefix = paste0(species, "_fine"),
 	title = sprintf("%s habitat suitability", species_name), resolution_label = "~90 m",

@@ -31,7 +31,6 @@ suitability <- predict(static_layers, brt_model, n.trees = brt_model$gbm.call$be
 records <- read.table(from_root(files$spatial), header = TRUE, sep = ",")
 if ("uncertainty_m" %in% names(records)) records <- records[is.na(records$uncertainty_m) | records$uncertainty_m <= where_max_uncertainty_m, ]
 
-species_name <- gsub("_", ". ", species)
 kml_file <- write_google_earth(suitability, extract(suitability, as.matrix(records[, c("longitude", "latitude")]))[, 1], records, where_map_quantiles,
 	ge_dir = ge_dir, prefix = species, title = sprintf("%s habitat suitability", species_name), resolution_label = "~1 km",
 	description = sprintf("Sporacle \"where\" model (Sc9 BRT on the static layers of Sc5C, 30 arc-seconds). Colours compare each cell with the cells of the %d records used to fit the model.", NROW(records)),

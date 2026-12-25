@@ -153,7 +153,7 @@ suitability <- c(brt_map, rf_map, (brt_map + rf_map) / 2)
 names(suitability) <- c("brt", "rf", "ensemble")
 writeRaster(suitability, file.path(out_dir, "suitability.tif"), overwrite = TRUE, gdal = c("COMPRESS=DEFLATE"))
 
-plot(suitability[["ensemble"]], main = sprintf("%s habitat suitability (ensemble)", gsub("_", ". ", species)))
+plot(suitability[["ensemble"]], main = sprintf("%s habitat suitability (ensemble)", species_name))
 points(presence$x, presence$y, pch = 20, cex = 0.3)
 par(mar = c(4, 9, 3, 1)) #room for the predictor names
 barplot(rev(importance$brt_relative_influence), names.arg = rev(importance$predictor), horiz = TRUE, las = 1,

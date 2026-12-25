@@ -197,7 +197,7 @@ The paper's design compares each observation with random dates at the same place
 - **"When"** (Sc7, as in the paper): is the weather right for fruiting today, here? Static covariates can be added with `when_static <- TRUE`. They then act only through interactions, e.g. fruiting needs more warmth at higher elevation.
 - **"Where"** (Sc9, new): is this a place the species occurs? Observation locations are compared with 10,000 random background locations in the study area, using the static covariates, with BRT, RF and their ensemble. Evaluation is by spatial block cross-validation: the 250 km cells of Sc2's grid are assigned to 4 folds, so test locations are far from training locations. The models are then refitted on all data and mapped.
 
-**Species.** `make observations` (Sc0) downloads records from GBIF's occurrence API for the species in `gbif_species`: *Morchella snyderi* (western montane morel) and *M. americana* (eastern yellow morel), 2014–2025, with coordinates, a full date and no geospatial issues. Most records come from iNaturalist. Many morel observers obscure their locations, which iNaturalist records as an uncertainty of about 30 km. Those records are kept for the "when" model, whose weather cells are ~55 km (`gbif_max_uncertainty_m`, 30 km). The "where" model keeps only records within 1 km (`where_max_uncertainty_m`), or with no stated uncertainty. Sc0 also writes `<file>_datasets.csv` with record counts per GBIF dataset. For publication, GBIF asks for a citable download DOI from [gbif.org](https://www.gbif.org/) instead of API results.
+**Species.** `make observations` (Sc0) downloads records from GBIF's occurrence API for the species in `gbif_species`: *Morchella snyderi* (western montane morel), *M. americana* (eastern yellow morel), *Cantharellus californicus* (California golden chanterelle) and *Boletus rex-veris* (spring king bolete), 2014–2025, with coordinates, a full date and no geospatial issues. Most records come from iNaturalist. Many morel observers obscure their locations, which iNaturalist records as an uncertainty of about 30 km. Those records are kept for the "when" model, whose weather cells are ~55 km (`gbif_max_uncertainty_m`, 30 km). The "where" model keeps only records within 1 km (`where_max_uncertainty_m`), or with no stated uncertainty. Sc0 also writes `<file>_datasets.csv` with record counts per GBIF dataset. For publication, GBIF asks for a citable download DOI from [gbif.org](https://www.gbif.org/) instead of API results.
 
 **Static layers** (Sc5C), on a 30 arc-second (~1 km) grid over the records plus 1°, in `data/static/<species>_static_layers.tif`. The global sources are read remotely and only the study area is transferred, about 2 minutes and 170 MB for *M. snyderi*. Rerunning with the same area and layers reuses the file.
 
@@ -208,7 +208,7 @@ The paper's design compares each observation with random dates at the same place
 | Climate | `tmean_annual` (°C), `precip_winter` (December–February, mm), `precip_spring` (March–May, mm), `snow_share` (share of the year's precipitation falling in months with mean temperature ≤ 0 °C, `snow_threshold_c`: rain vs snow) (`climate_layers`) | WorldClim 2.1 monthly normals, 1970–2000, from the geodata project's 30° tiles (cached in `data/static/worldclim/`) |
 | Trees | `tree_cover` (fraction); `host_<code>`, 1 inside the mapped range of each candidate host tree; `host_n`, the number of hosts whose range covers the cell | ESA WorldCover 2020 via geodata; Little's *Atlas of United States Trees* range maps (USGS, public domain; [GitHub copy](https://github.com/wpetry/USTreeAtlas)) |
 
-The candidate hosts are set per species in `host_trees`, as codes from Little's atlas (`Little_datatable.csv` in the GitHub copy). They are a starting point from the morel literature: Douglas-fir, ponderosa pine, grand and white fir and western larch for *M. snyderi*; elms, ashes, tulip tree, eastern cottonwood and sycamore for *M. americana*. Edit them freely. Little's maps cover the USA, Canada and northern Mexico, and outside that area a 0 means "not mapped".
+The candidate hosts are set per species in `host_trees`, as codes from Little's atlas (`Little_datatable.csv` in the GitHub copy). They are a starting point from the morel literature: Douglas-fir, ponderosa pine, grand and white fir and western larch for *M. snyderi*; elms, ashes, tulip tree, eastern cottonwood and sycamore for *M. americana*; California's oaks (coast live, valley, blue, interior live, canyon live, black and Engelmann) for *C. californicus*; white and red fir and ponderosa, Jeffrey and sugar pine for *B. rex-veris*. Edit them freely. Little's maps cover the USA, Canada and northern Mexico, and outside that area a 0 means "not mapped".
 
 **Running it.** The GBIF download needs `jsonlite`, which an environment created before the extension lacks: run `conda env update -f environment.yml` once.
 
@@ -217,40 +217,44 @@ make where SPECIES=M_snyderi     # Sc0 → Sc1 → Sc2 → Sc5C → Sc9
 make train SPECIES=M_snyderi     # "when" model: Sc0 → … → Sc5B → Sc6B → Sc7
 make where-response SPECIES=M_snyderi  # Sc9B: partial dependence of the where model
 make where-map SPECIES=M_snyderi       # Sc9C: ~1 km map for Google Earth
-make fine-map SPECIES=M_snyderi        # Sc10A-C: ~90 m model for California, mapped for southern California
+make fine-map SPECIES=M_snyderi        # Sc10A-C: ~90 m model for California, mapped on the species' region
 make morels                      # both models, plus Sc9B, for both morels
 ```
 
 To add static covariates to the "when" model, set `when_static <- TRUE`. `make train` then runs Sc6C and writes its predictions to a folder ending in `_static`, next to the weather-only results.
 
-**Results** (2026-12-24, NASA POWER weather, default settings in config.R, before the climate layers were added: the WorldClim server was unavailable, so the 1 km where models have not yet been rerun with them; `when_static` row from an earlier run with faster test settings: BRT learning rate 0.02 and 2,000 trees at most, 100 RF trees).
+**Results** (2026-12-25, NASA POWER weather, default settings in config.R). The where-model rows include the climate layers, except for *M. americana* (†: 2026-12-24, before they were added; rerun with `make morels`). The "when" model was run for the morels only; its `when_static` row comes from an earlier run with faster test settings (BRT learning rate 0.02 and 2,000 trees at most, 100 RF trees).
 
-| | *M. snyderi* | *M. americana* |
-|---|---|---|
-| GBIF records (North America, 2014–2025, ≤ 30 km uncertainty) | 906 | 5,173 |
-| After Sc1 / Sc2 | 668 / 557 | 4,551 / 3,190 |
-| "Where": presence cells (≤ 1 km) | 241 | 1,716 |
-| "Where": spatial-block AUC, mean of 4 folds, BRT / RF / ensemble | 0.926 / 0.934 / 0.934 | 0.921 / 0.925 / 0.927 |
-| "Where": ensemble AUC, range over folds | 0.890–0.960 | 0.923–0.936 |
-| "Where": top predictors (BRT) | soil clay and sand, tree cover, white-fir range | slippery-elm range, tree cover, soil pH |
-| "When": leave-one-year-out AUC, mean of 2014–2025, BRT / RF / ensemble | 0.920 / 0.925 / 0.924 | 0.947 / 0.948 / 0.949 |
-| "When" ensemble with `when_static = TRUE` (test settings) | 0.922 | |
+| | *M. snyderi* | *M. americana* | *C. californicus* | *B. rex-veris* |
+|---|---|---|---|---|
+| GBIF records (North America, 2014–2025, ≤ 30 km uncertainty) | 906 | 5,173 | 1,306 | 577 |
+| After Sc1 / Sc2 | 668 / 557 | 4,551 / 3,190 | 1,126 / 762 | 501 / 451 |
+| "Where": presence cells (≤ 1 km) | 241 | 1,716 † | 273 | 218 |
+| "Where": spatial-block AUC, mean of 4 folds, BRT / RF / ensemble | 0.938 / 0.947 / 0.947 | 0.921 / 0.925 / 0.927 † | 0.955 / 0.966 / 0.967 ‡ | 0.919 / 0.925 / 0.927 |
+| "Where": ensemble AUC, range over folds | 0.927–0.964 | 0.923–0.936 † | 0.943–0.984 ‡ | 0.874–0.976 |
+| "Where": top predictors (BRT) | winter precipitation, soil sand and clay, tree cover | slippery-elm range, tree cover, soil pH † | coast-live-oak range, tree cover, elevation, winter precipitation | number of host ranges, soil sand, slope, winter precipitation |
+| "When": leave-one-year-out AUC, mean of 2014–2025, BRT / RF / ensemble | 0.920 / 0.925 / 0.924 | 0.947 / 0.948 / 0.949 | | |
+| "When" ensemble with `when_static = TRUE` (test settings) | 0.922 | | | |
 
-Adding static covariates to the "when" model changed *M. snyderi*'s AUC by 0.001: timing is carried by the weather, as the design predicts, and the static layers belong in the "where" model. The *M. snyderi* habitat map picks out the Sierra Nevada, Cascades, Klamath Mountains and northern Rockies; the *M. americana* map, the eastern deciduous forest from the Great Lakes to the Ozarks and Appalachians. Host-tree ranges also act as a proxy for broad geography (e.g. eastern vs western North America), which their large influence for *M. americana* (43% for slippery elm) partly reflects.
+‡ *C. californicus* lives almost entirely in coastal California, so two of its four folds hold only 2 presence cells each: read its 1 km AUC as rough.
 
-**What the "where" model favours** (Sc9B partial dependence, *M. snyderi*). "Rise" is the highest partial suitability over the lowest, across the central 98% of the data:
+Adding static covariates to the "when" model changed *M. snyderi*'s AUC by 0.001: timing is carried by the weather, as the design predicts, and the static layers belong in the "where" model. The *M. snyderi* habitat map picks out the Sierra Nevada, Cascades, Klamath Mountains and northern Rockies; the *M. americana* map, the eastern deciduous forest from the Great Lakes to the Ozarks and Appalachians. Host-tree ranges also act as a proxy for broad geography (e.g. eastern vs western North America), which their large influence for *M. americana* (43% for slippery elm) and *C. californicus* (34% for coast live oak) partly reflects. With the climate layers, winter precipitation became *M. snyderi*'s strongest predictor and its mean AUC rose from 0.934 to 0.947.
+
+**What the "where" model favours** (Sc9B partial dependence, *M. snyderi*, with the climate layers). "Rise" is the highest partial suitability over the lowest, across the central 98% of the data:
 
 | Predictor | Favoured values | Rise | Presence cells, middle half | Study area, median |
 |---|---|---|---|---|
-| Soil clay (5–15 cm) | 8–12 % (peak 10 %); low above 15 % | 2.9× | 10–15 % | 23 % |
-| Soil sand | above 50 %, highest at 60–70 % | 1.5× | 42–59 % | 39 % |
-| Tree cover | above 0.85 of the 1 km cell | 9.9× | 0.87–0.99 | 0.01 |
-| White-fir range (Little) | inside | 3.2× | 47 % of cells inside | 5 % inside |
-| Elevation | up to ~1,600 m; low above 2,400 m | 1.3× | 1,180–1,870 m | 1,370 m |
-| TPI | valley bottoms and lower slopes (below −50 m) | 4.0× | −48 to +9 m | −1 m |
-| Slope | under 12° | 1.5× | 2–7° | 2° |
+| Winter precipitation (Dec–Feb) | rises with precipitation, highest above ~650 mm | 14.5× | 225–491 mm | 72 mm |
+| Soil sand | above 60 %, highest at 65–70 % | 1.4× | 42–59 % | 39 % |
+| Soil clay (5–15 cm) | 9–12 % (peak 11 %) | 2.0× | 10–15 % | 23 % |
+| Tree cover | above 0.9 of the 1 km cell | 5.2× | 0.87–0.99 | 0.01 |
+| Annual mean temperature | above ~6 °C | 1.3× | 5.5–8.2 °C | 7.2 °C |
+| White-fir range (Little) | inside | 2.0× | 47 % of cells inside | 5 % inside |
+| Spring precipitation (Mar–May) | 160–180 mm | 1.5× | 160–258 mm | 95 mm |
+| TPI | valley bottoms and lower slopes (below −100 m) | 5.0× | −48 to +9 m | −1 m |
+| Slope | under 7° | 1.7× | 2–7° | 2° |
 
-That is sandy, low-clay, well-drained soil under closed forest within white fir's range, on gentle ground below about 2,000 m. These are associations at 1 km: valley bottoms and gentle slopes are also where observers walk.
+That is wet-winter, sandy, low-clay soil under closed forest within white fir's range, on gentle ground in valley bottoms and lower slopes. These are associations at 1 km: valley bottoms and gentle slopes are also where observers walk.
 
 **Google Earth map.** `make where-map` (Sc9C) predicts the final BRT on every 30" cell (Sc9's own map uses ~4.6 km cells for speed; about 4 minutes for *M. snyderi*) and writes `results/where_<species>/google_earth/`. Open `<species>_habitat.kml` in Google Earth Pro, or in Google Earth on the web (Projects → Open → Import KML file), keeping the folder's three files together. It shows the map over satellite imagery as a tiled overlay that sharpens to 1 km as you zoom in, a legend, and the records used to fit the model (cyan dots, named by date). Colours rank each cell against the cells where the species was recorded: a cell in the 75–100 percentile class scores at least as high as three quarters of them, one in the 10–25 class higher than only 10–25 % of them (`where_map_quantiles`); cells below the 10th percentile are left transparent. The map is BRT only: RF at full resolution would take hours for *M. americana*.
 
@@ -258,7 +262,7 @@ That is sandy, low-clay, well-drained soil under closed forest within white fir'
 
 ### Fine model: California at ~90 m (Sc10A–C)
 
-Southern California has too few precise records to train a model on its own (9 presence cells at 90 m), so the fine model is trained on all of California (`fine_train_region`) and mapped on the southern California mountains (`fine_map_region`: Transverse and Peninsular Ranges).
+Southern California has too few precise records to train a model on its own (9 presence cells at 90 m for *M. snyderi*), so the fine model is trained on all of California (`fine_train_region`) and mapped on one region per species (`fine_map_regions`): the southern California mountains (Transverse and Peninsular Ranges) by default, and the Sierra Nevada for *B. rex-veris*, which has no records in southern California.
 
 **Layers** (Sc10A), on a 3 arc-second grid aligned with the Copernicus DEM, in `data/static/fine/<species>_fine_layers.tif` (about 4.4 GB, plus 2.5 GB of cached downloads in `data/static/fine/`; the first run takes about 40 minutes, mostly downloads):
 
@@ -269,20 +273,22 @@ Southern California has too few precise records to train a model on its own (9 p
 | Climate | as at 1 km, plus `snowpack_apr1`: mean April 1 snow water equivalent (mm), 2004–2024 (`snodas_years`) | PRISM 1991–2020 monthly normals at 800 m; NOAA SNODAS (NSIDC G02158) |
 | Trees | `tree_cover`: canopy cover in 2000 with pixels lost since then set to 0, averaged from 30 m; host ranges as at 1 km | Hansen Global Forest Change v1.12; Little's range maps |
 
-**Model** (Sc10B): GBIF records in the training region within 100 m (`fine_max_uncertainty_m`) or with no stated uncertainty, one per 3" cell, against 10,000 background cells. Evaluation is by 0.5° spatial blocks in 4 folds, plus a transfer test: a model trained outside the map region is tested on the records inside it. Writes `results/fine_<species>/` (AUC.csv, variable_importance.csv, brt_model.rds).
+**Model** (Sc10B): GBIF records in the training region within 100 m (`fine_max_uncertainty_m`) or with no stated uncertainty, one per 3" cell, against 10,000 background cells. Evaluation is by 0.5° spatial blocks in 4 folds, plus a transfer test: a model trained outside the map region is tested on the records inside it. The transfer test is skipped when the map region holds fewer than 5 presence cells (`fine_min_transfer_presences`). Writes `results/fine_<species>/` (AUC.csv, variable_importance.csv, brt_model.rds).
 
-**Map** (Sc10C): the final BRT predicted on every 3" cell of the map region (2,880 × 4,319 cells), in `results/fine_<species>/suitability_brt_3s.tif` and `google_earth/<species>_fine_habitat.kml` for Google Earth Pro. Colours are as in the 1 km map; the records shown are the precise ones in the map region.
+**Map** (Sc10C): the final BRT predicted on every 3" cell of the map region (2,880 × 4,319 cells for southern California), in `results/fine_<species>/suitability_brt_3s.tif` and `google_earth/<species>_fine_habitat.kml` for Google Earth Pro. Colours are as in the 1 km map; the records shown are the precise ones in the map region.
 
-**Results** (*M. snyderi*, 2026-12-25): 379 records in California, of which 191 are precise, giving 170 presence cells, 9 of them in the map region.
+**Results** (2026-12-25). Records in California within 100 m (or with no stated uncertainty), one per 90 m cell:
 
-| | |
-|---|---|
-| Block cross-validation AUC, 4 folds | 0.960, 0.961, 0.981, 0.964 |
-| Transfer test AUC (trained outside southern California, 9 presences vs 686 background cells) | 0.968 |
-| Transfer test: southern California records score above this share of the region's background | 84–100 % (median 99 %) |
-| Top predictors (BRT relative influence, %) | April 1 snowpack 15.7, soil sand 13.8, ruggedness (TRI) 12.6, winter precipitation 11.1, tree cover 9.8, white-fir range 9.1, mean temperature 8.4, spring precipitation 6.1 |
+| | *M. snyderi* | *C. californicus* | *B. rex-veris* |
+|---|---|---|---|
+| Map region | southern California | southern California | Sierra Nevada |
+| Presence cells (in the map region) | 170 (9) | 413 (14) | 134 (91) |
+| Block cross-validation AUC, 4 folds | 0.960–0.981 | 0.990–0.992 | 0.972–0.983 |
+| Transfer test AUC (trained outside the map region) | 0.968 | 0.938 | 0.955 |
+| Map-region records score above this share of the region's background | 84–100 % (median 99 %) | 84–100 % (median 95 %) | 78–100 % (median 97 %) |
+| Top predictors (BRT relative influence, %) | April 1 snowpack 15.7, soil sand 13.8, ruggedness (TRI) 12.6, winter precipitation 11.1, tree cover 9.8, white-fir range 9.1 | coast-live-oak range 34.2, tree cover 33.5, winter precipitation 6.5, April 1 snowpack 5.2, mean temperature 5.0 | ruggedness 20.4, tree cover 14.8, elevation 12.4, April 1 snowpack 11.7, soil sand 9.1, white-fir range 8.4 |
 
-The transfer test rests on 9 records, so it shows that the model ranks known southern California sites highly, not how precise its map is. Elevation, slope, soil organic carbon, pH and clay were dropped by the correlation filter: elevation tracks mean temperature (r = −0.86), and organic carbon tracks precipitation.
+The southern California transfer tests rest on 9 and 14 records, so they show that the models rank known sites highly, not how precise the maps are. The *B. rex-veris* test is stronger: two thirds of its presence cells are in the Sierra Nevada, so the transfer model learned from the 43 outside it and still ranked the Sierra records highly. The snowmelt species (*M. snyderi*, *B. rex-veris*) lean on snowpack and mountain terrain, the rain-season chanterelle on its oak host and winter rain. Some layers are dropped by the correlation filter, depending on the species: e.g. elevation tracks mean temperature (r = −0.86), and soil organic carbon tracks precipitation.
 
 ## Known limitations
 

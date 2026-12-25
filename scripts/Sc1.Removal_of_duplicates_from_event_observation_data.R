@@ -40,7 +40,7 @@ map("world", xlim = map_xlim, ylim = map_ylim, fill = TRUE, col = "grey92", bord
 map.axes(cex.axis = 0.8)
 points(unique.ev.data$cellLong, unique.ev.data$cellLat, pch = 19, cex = 0.5, col = adjustcolor("red", alpha.f = 0.4))
 title(main = sprintf("%s: %d records, %d kept after removing duplicates (same day and grid cell)",
-	gsub("_", ". ", species), NROW(event_data), NROW(unique.ev.data)), cex.main = 1)
+	species_name, NROW(event_data), NROW(unique.ev.data)), cex.main = 1)
 
 #Compare number of events before and after removal of duplicates
 NROW(event_data) #Before duplicates removal

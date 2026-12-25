@@ -69,7 +69,7 @@ map.axes(cex.axis = 0.8)
 points(event_data_balanced$longitude, event_data_balanced$latitude, pch = 19, cex = 0.5, col = adjustcolor("red", alpha.f = 0.4))
 points(removed$longitude, removed$latitude, pch = 4, cex = 0.4, col = adjustcolor("grey10", alpha.f = 0.6))
 title(main = sprintf("%s: %d of %d records kept; %d over-sampled 250 km cells (shaded) capped at %d records",
-	gsub("_", ". ", species), NROW(event_data_balanced), NROW(event_data), NROW(Ids_for_sampling), Upper), cex.main = 1)
+	species_name, NROW(event_data_balanced), NROW(event_data), NROW(Ids_for_sampling), Upper), cex.main = 1)
 legend("bottomleft", legend = c("kept", "removed"), pch = c(19, 4), col = c("red", "grey10"), bg = "white", cex = 0.8)
 
 #Save event data with downsampling of 'oversampled' areas

@@ -12,7 +12,7 @@
 #   make where         Sc9: "where" model on the static layers
 #   make where-response  Sc9B: partial dependence of the where model (ideal value of each covariate)
 #   make where-map     Sc9C: ~1 km habitat map as a Google Earth overlay
-#   make fine-map      Sc10A-C: ~90 m model trained on California, mapped for southern California (SPECIES=M_snyderi)
+#   make fine-map      Sc10A-C: ~90 m model trained on California, mapped on the species's region in fine_map_regions
 #   make morels        pipeline, where model, its partial dependence and Google Earth map for both morels
 #
 # Settings (species, weather source, temporal correction, model parameters)
@@ -115,7 +115,7 @@ $(FEATURES): $(FEATURE_INPUTS)
 
 # Step 5C (extension): static layers (topography, soil, trees) for the study area
 static: $(STATIC_LAYERS)
-$(STATIC_LAYERS): $(DEDUP) config.R
+$(STATIC_LAYERS): $(DEDUP) config.R scripts/static_helpers.R
 	"$(RSCRIPT)" "scripts/Sc5C.Build_static_layers.R"
 
 # Step 6C (extension): add the static covariates to the weather features (used when when_static = TRUE)
@@ -149,7 +149,7 @@ $(WHERE_MAP): $(WHERE_DONE)
 
 # Steps 10A-10C (extension): fine-resolution where model (fine_* settings in config.R)
 fine-layers: $(FINE_LAYERS)
-$(FINE_LAYERS): config.R
+$(FINE_LAYERS): config.R scripts/static_helpers.R
 	"$(RSCRIPT)" "scripts/Sc10A.Build_fine_layers.R"
 fine-where: $(FINE_DONE)
 $(FINE_DONE): $(FINE_LAYERS) $(OBSERVATIONS) config.R

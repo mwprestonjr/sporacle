@@ -39,7 +39,7 @@ for (k in seq_len(NROW(influence))) {
 	plot(pd$value, pd$suitability, type = if (binary) "b" else "l", lwd = 2, pch = 19, xlab = axis_label(v), ylab = "partial suitability",
 		main = sprintf("%s (%.1f%%)", v, influence$rel.inf[k]), cex.main = 1, cex.lab = 0.8, xaxt = if (binary) "n" else "s")
 	if (binary) axis(1, at = c(0, 1), labels = c("outside", "inside")) else rug(quantile(x[model_data$dependent == 1], seq(0.05, 0.95, 0.1)), col = "red")
-	if (k %% 12 == 1) mtext(sprintf("%s: partial dependence of the where model (BRT); red ticks = presence-cell deciles", gsub("_", ". ", species)), outer = TRUE, cex = 0.9)
+	if (k %% 12 == 1) mtext(sprintf("%s: partial dependence of the where model (BRT); red ticks = presence-cell deciles", species_name), outer = TRUE, cex = 0.9)
 }
 invisible(dev.off())
 curves <- do.call(rbind, curves)

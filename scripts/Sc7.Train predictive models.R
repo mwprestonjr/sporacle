@@ -70,7 +70,7 @@ for (i in seq_along(unique_years)) { year_streams[[i]] <- stream; stream <- next
 
 #Figure file for each year's gbm.step plot (paths built here so the workers need no project setup)
 year_figures <- sapply(unique_years, function(y) figure_file(paste0("Sc7_", y)))
-year_titles <- sprintf("%s, held-out year %s", gsub("_", ". ", species), unique_years)
+year_titles <- sprintf("%s, held-out year %s", species_name, unique_years)
 
 #Fit BRT and RF for held-out year i; returns its predictions and AUCs
 fit_year <- function(i) {

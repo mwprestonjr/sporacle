@@ -5,7 +5,7 @@
 #  - spatial block cross-validation: fine_block_deg blocks assigned to fine_folds folds
 #  - transfer test: fit without the map region (fine_map_region, e.g. southern California), then
 #    score that region's records against its background: can the model carry over to an area
-#    it has not seen?
+#    it has not seen? Skipped if the map region has fewer than fine_min_transfer_presences presences.
 #  - final model on all points, saved for Sc10C's map
 rm(list = ls())
 
@@ -71,7 +71,11 @@ fit_brt <- function(data) {
 }
 
 #Tasks: the folds, "transfer" (fit outside the map region, test inside) and "final" (all data)
-tasks <- c(as.character(seq_len(fine_folds)), "transfer", "final")
+n_transfer <- sum(model_data$dependent == 1 & in_map_region)
+do_transfer <- n_transfer >= fine_min_transfer_presences
+if (!do_transfer) cat(sprintf("Skipping the transfer test: %d presence cells in the map region (fine_min_transfer_presences = %d); the map there is untested\n",
+	n_transfer, fine_min_transfer_presences))
+tasks <- c(as.character(seq_len(fine_folds)), if (do_transfer) "transfer", "final")
 RNGkind("L'Ecuyer-CMRG")
 set.seed(seed)
 task_streams <- vector("list", length(tasks))
@@ -105,7 +109,7 @@ fit_task <- function(i) {
 run_task <- function(i) tryCatch(fit_task(i), error = function(e) structure(conditionMessage(e), class = "task_error"))
 
 n_workers <- max(1, min(model_cores, length(tasks)))
-cat("Fitting", fine_folds, "folds, the transfer test and the final model on", n_workers, "worker processes\n")
+cat("Fitting", fine_folds, if (do_transfer) "folds, the transfer test" else "folds", "and the final model on", n_workers, "worker processes\n")
 if (n_workers > 1) {
 	cl <- parallel::makeCluster(n_workers)
 	parallel::clusterEvalQ(cl, { library(dismo); library(pROC); NULL })
@@ -124,7 +128,7 @@ auc_table$auc <- round(auc_table$auc, 3)
 write.table(auc_table, file = file.path(out_dir, "AUC.csv"), sep = ",", row.names = FALSE)
 print(auc_table, row.names = FALSE)
 percentile <- results$transfer$presence_percentile
-cat(sprintf("Transfer test: map-region records score above %s of the region's background (median %.0f%%)\n",
+if (do_transfer) cat(sprintf("Transfer test: map-region records score above %s of the region's background (median %.0f%%)\n",
 	paste(sprintf("%.0f%%", 100 * sort(percentile)), collapse = ", "), 100 * median(percentile)))
 
 brt_model <- results$final

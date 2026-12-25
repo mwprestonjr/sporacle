@@ -36,8 +36,11 @@ derive_climate <- function(tavg, prec) {
 #project's 30 x 30 degree tiles (cached in cache_dir). Returns list(tavg, prec), cropped to area.
 worldclim_monthly <- function(area, cache_dir) {
 	dir.create(cache_dir, recursive = TRUE, showWarnings = FALSE)
-	tile_grid <- rast(nrows = 6, ncols = 12, xmin = -180, xmax = 180, ymin = -90, ymax = 90) #tile number = cell number
-	tiles <- cells(tile_grid, area)
+	#Tiles are numbered row by row from the north-west corner, 12 per row (tile 1: 180-150 W, 90-60 N).
+	#(terra::cells(raster, extent) is not used: it can return fewer cells than the extent overlaps.)
+	cols <- seq(floor((xmin(area) + 180) / 30), ceiling((xmax(area) + 180) / 30) - 1)
+	rows <- seq(floor((90 - ymax(area)) / 30), ceiling((90 - ymin(area)) / 30) - 1)
+	tiles <- as.vector(outer(cols + 1, rows * 12, "+"))
 	lapply(setNames(c("tavg", "prec"), c("tavg", "prec")), function(v) {
 		files <- sapply(tiles, function(t) {
 			name <- sprintf("tile_%d_wc2.1_30s_%s.tif", t, v)

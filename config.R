@@ -12,7 +12,9 @@ observation_files <- c(
   C_tubaeformis = "data/0_Ctubaeformis_visually_checked_but_no_automated_cleaning.csv", # bundled
   P_japonica = "data/0_Pjaponica_visually_checked_but_no_automated_cleaning.csv",       # bundled
   M_snyderi = "data/gbif/0_M_snyderi_GBIF.csv",    # downloaded from GBIF by Sc0 (see gbif_species)
-  M_americana = "data/gbif/0_M_americana_GBIF.csv"
+  M_americana = "data/gbif/0_M_americana_GBIF.csv",
+  C_californicus = "data/gbif/0_C_californicus_GBIF.csv",
+  B_rexveris = "data/gbif/0_B_rexveris_GBIF.csv"
 )
 # Species to run. `make ... SPECIES=M_snyderi` overrides it for one run.
 species <- Sys.getenv("SPORACLE_SPECIES", "C_tubaeformis")
@@ -21,11 +23,15 @@ observations_file <- observation_files[[species]]
 
 ## GBIF observations (Sc0) -----------------------------------------------------
 # Species downloaded from GBIF rather than bundled, with their scientific names
-gbif_species <- c(M_snyderi = "Morchella snyderi", M_americana = "Morchella americana")
+gbif_species <- c(M_snyderi = "Morchella snyderi", M_americana = "Morchella americana",
+                  C_californicus = "Cantharellus californicus", B_rexveris = "Boletus rex-veris")
+# Species name for figure titles: "M. snyderi" from the GBIF scientific name, else from the label
+species_name <- if (species %in% names(gbif_species)) sub("^(\\w)\\w* ", "\\1. ", gbif_species[[species]]) else gsub("_", ". ", species)
 gbif_years <- c(2014, 2025)       # observation years to download (NASA POWER covers them all)
 # Region to download for each, as lon_min, lon_max, lat_min, lat_max: North America, which
 # Little's host-tree maps cover (a few M. americana records are from Europe)
-gbif_regions <- list(M_snyderi = c(-170, -50, 15, 75), M_americana = c(-170, -50, 15, 75))
+gbif_regions <- list(M_snyderi = c(-170, -50, 15, 75), M_americana = c(-170, -50, 15, 75),
+                     C_californicus = c(-170, -50, 15, 75), B_rexveris = c(-170, -50, 15, 75))
 gbif_max_uncertainty_m <- 30000   # drop records with a larger stated coordinate uncertainty (keeps
                                   # iNaturalist's obscured locations, fine for ~55 km weather cells)
 
@@ -74,7 +80,9 @@ snodas_years <- 2004:2024
 # Candidate host trees per species: codes of Little's range maps (see README). Edit freely.
 host_trees <- list(
   M_snyderi = c("pseumenz", "pinupond", "abiegran", "abieconc", "lariocci"),  # Douglas-fir, ponderosa pine, grand fir, white fir, western larch
-  M_americana = c("ulmuamer", "ulmurubr", "fraxamer", "fraxpenn", "lirituli", "popudelt", "platocci") # elms, ashes, tulip tree, cottonwood, sycamore
+  M_americana = c("ulmuamer", "ulmurubr", "fraxamer", "fraxpenn", "lirituli", "popudelt", "platocci"), # elms, ashes, tulip tree, cottonwood, sycamore
+  C_californicus = c("queragri", "querloba", "querdoug", "querwisl", "querchry", "querkell", "querenge"), # coast live, valley, blue, interior live, canyon live, black and Engelmann oak
+  B_rexveris = c("abieconc", "abiemagn", "pinupond", "pinujeff", "pinulamb") # white and red fir; ponderosa, Jeffrey and sugar pine
 )
 # Names of the static layers, in file order (Sc5C writes them; Sc6C, Sc7 and Sc9 read them)
 static_layer_names <- function(hosts = host_trees[[species]], snowpack = FALSE) c(
@@ -110,14 +118,21 @@ where_map_quantiles <- c(0.10, 0.25, 0.50, 0.75) # Sc9C Google Earth map: colour
                           # BRT suitability at the record cells; cells below the first are not drawn
 
 ## Fine-resolution "where" model (Sc10A-Sc10C) -----------------------------------
-# Trains at 3 arc-seconds (~90 m) on the records in fine_train_region and maps fine_map_region.
-# Regions are c(lon min, lon max, lat min, lat max). Meant for M_snyderi in California.
+# Trains at 3 arc-seconds (~90 m) on the records in fine_train_region and maps the species' region
+# in fine_map_regions.
+# Regions are c(lon min, lon max, lat min, lat max). Meant for California species (M_snyderi,
+# C_californicus, B_rexveris).
 fine_train_region <- c(-124.5, -114.1, 32.5, 42.0) # California (bounding box)
-fine_map_region <- c(-119.6, -116.0, 32.6, 35.0)   # southern California mountains: Transverse and Peninsular Ranges
+fine_map_regions <- list(    # region to map, per species; species not listed get "default"
+  default = c(-119.6, -116.0, 32.6, 35.0),   # southern California mountains: Transverse and Peninsular Ranges
+  B_rexveris = c(-121.5, -117.5, 35.5, 40.5) # Sierra Nevada (no B. rex-veris records in southern California)
+)
+fine_map_region <- if (species %in% names(fine_map_regions)) fine_map_regions[[species]] else fine_map_regions$default
 fine_max_uncertainty_m <- 100 # presences: only records this precise (or with no stated uncertainty)
 fine_background <- 10000  # random background cells in the training region
 fine_block_deg <- 0.5     # spatial cross-validation blocks (~50 km)
 fine_folds <- 4
+fine_min_transfer_presences <- 5 # transfer test (fit outside the map region, test inside) only with this many presence cells inside
 fine_dir <- "data/static/fine" # downloads (DEM, tree cover, PRISM, SNODAS: about 3 GB for California) and the layers
 hansen_version <- "GFC-2024-v1.12" # Hansen Global Forest Change release (tree cover 2000, loss to 2024)
 
