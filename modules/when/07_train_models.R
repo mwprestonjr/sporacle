@@ -1,11 +1,11 @@
-#Script 7. Train and evaluate predictive models
+#when/07_train_models.R: Train and evaluate predictive models
 rm(list = ls())
 
 #Load libraries
 library(here) #Paths are relative to the project root
-source(here("config.R")) #Species, file names and settings
+source(here("config/settings.R")) #Species, file names and settings
 
-#Plots: gbm.step draws one per held-out year, saved to figures/<species>_Sc7_<year>.pdf (see fit_year below)
+#Plots: gbm.step draws one per held-out year, saved to figures/<species>_when_model_<year>.pdf (see fit_year below)
 dir.create(here("figures"), showWarnings = FALSE)
 
 library(randomForest)
@@ -18,7 +18,7 @@ library(parallel)
 set.seed(seed)
 
 #Load  file with extracted features
-#(from Script 6 or 6B, per weather_source in config.R; with Script 6C's static covariates if when_static)
+#(from when/05_extract_features_era5.R or _power.R, per weather_source in config/settings.R; with when/06_add_static_covariates's static covariates if when_static)
 event_and_predictors_data_all <- read.table(from_root(files$model_input), header=TRUE, sep = ",")
 
 #Folder for this run's predictions and AUC table
@@ -35,7 +35,7 @@ unique_years <- unique(c(event_and_predictors_data_all$year))
 
 #Identify and remove highly correlated predictors
 #Define predictors to use
-predictors_to_use <- c(weather_predictors, if (when_static) static_layer_names()) #config.R
+predictors_to_use <- c(weather_predictors, if (when_static) static_layer_names()) #config/settings.R
 	
 predictors <- subset(event_and_predictors_data_all, select = predictors_to_use) 
 
@@ -58,7 +58,7 @@ year_dependent_and_predictors <- cbind(year, dependent, predictors)
 #### CALIBRATE AND EVALUATE BRT AND RF MODELS, ONE YEAR AT A TIME ####
 ##################################################################
 #Each held-out year is independent, so years are fitted in parallel on up to
-#model_cores worker processes (config.R). Every year gets its own random-number
+#model_cores worker processes (config/settings.R). Every year gets its own random-number
 #stream derived from seed, so results do not depend on the number of cores.
 
 #Random-number streams: one per year (L'Ecuyer-CMRG generator, as used by the parallel package)
@@ -69,7 +69,7 @@ stream <- .Random.seed
 for (i in seq_along(unique_years)) { year_streams[[i]] <- stream; stream <- nextRNGStream(stream) }
 
 #Figure file for each year's gbm.step plot (paths built here so the workers need no project setup)
-year_figures <- sapply(unique_years, function(y) figure_file(paste0("Sc7_", y)))
+year_figures <- sapply(unique_years, function(y) figure_file(paste0("when_model_", y)))
 year_titles <- sprintf("%s, held-out year %s", species_name, unique_years)
 
 #Fit BRT and RF for held-out year i; returns its predictions and AUCs
@@ -98,7 +98,7 @@ fit_year <- function(i) {
 
 	#BRT calibration
 	GBM.model <- gbm.step(data=base_data_calibration, gbm.x=2:NCOL(base_data_calibration), gbm.y = 1, tree.complexity = brt$tree.complexity, learning.rate = brt$learning.rate, n.folds = brt$n.folds, bag.fraction = brt$bag.fraction, family = "bernoulli", site.weights = wt, max.trees = brt$max.trees, plot.main = TRUE)
-	if (is.null(GBM.model)) stop("gbm.step found no model (its message above may suggest a smaller learning rate in config.R)")
+	if (is.null(GBM.model)) stop("gbm.step found no model (its message above may suggest a smaller learning rate in config/settings.R)")
 	mtext(year_titles[i], side = 3, line = 0.3) #gbm.step's own title doesn't name the year
 
 	#Predictions

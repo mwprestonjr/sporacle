@@ -1,8 +1,8 @@
-#Script 6. Extract features (predictors) for each data point
+#when/05_extract_features_era5.R: Extract features (predictors) for each data point
 rm(list = ls())
 #Load libraries
 library(here) #Paths are relative to the project root
-source(here("config.R")) #Species, file names and settings
+source(here("config/settings.R")) #Species, file names and settings
 library(parallel)
 library(raster)
 library(terra)
@@ -11,7 +11,7 @@ library(gtools)
 library(lubridate)
 
 #Folder with daily ERA5 weather rasters (subfolders Tmean, Tmin, Tmax, Precip, Wind, Snow)
-era5_dir <- from_root(era5_dir) #from config.R
+era5_dir <- from_root(era5_dir) #from config/settings.R
 
 #Set random seed
 set.seed(seed)

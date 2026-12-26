@@ -1,20 +1,20 @@
-#Script 10C (extension). ~90 m habitat map of the map region for Google Earth
-#Predicts Sc10B's final BRT on every 3" cell of fine_map_region (e.g. the southern California
+#fine/03_map_google_earth.R: ~90 m habitat map of the map region for Google Earth
+#Predicts fine/02_train_model's final BRT on every 3" cell of fine_map_region (e.g. the southern California
 #mountains) and writes it as a Google Earth overlay to view over satellite imagery (see
-#scripts/google_earth.R). Open results/fine_<species>/google_earth/<species>_fine_habitat.kml in
+#R/google_earth.R). Open results/fine_<species>/google_earth/<species>_fine_habitat.kml in
 #Google Earth Pro.
 rm(list = ls())
 
 #Load libraries
 library(here) #Paths are relative to the project root
-source(here("config.R")) #Species, file names and settings
-source(here("scripts", "google_earth.R"))
+source(here("config/settings.R")) #Species, file names and settings
+source(here("R/google_earth.R"))
 library(terra)
 library(gbm)
 
 terraOptions(memfrac = terra_memfrac, tempdir = tempdir(), progress = 0)
 out_dir <- from_root(files$fine_dir_out)
-fit <- readRDS(file.path(out_dir, "brt_model.rds")) #saved by Sc10B
+fit <- readRDS(file.path(out_dir, "brt_model.rds")) #saved by fine/02_train_model
 brt_model <- fit$brt
 predictor_names <- brt_model$gbm.call$predictor.names
 map_layers <- crop(rast(from_root(files$fine_layers))[[predictor_names]], ext(fine_map_region))
@@ -34,6 +34,6 @@ records <- records[(is.na(records$uncertainty_m) | records$uncertainty_m <= fine
 kml_file <- write_google_earth(suitability, record_values, records, where_map_quantiles,
 	ge_dir = file.path(out_dir, "google_earth"), prefix = paste0(species, "_fine"),
 	title = sprintf("%s habitat suitability", species_name), resolution_label = "~90 m",
-	description = sprintf("Sporacle fine-resolution \"where\" model (Sc10B BRT on the layers of Sc10A, 3 arc-seconds), trained on %d record cells in the training region. Colours compare each cell with those record cells.", NROW(fit$presence)),
-	preview_pdf = figure_file("Sc10C"))
+	description = sprintf("Sporacle fine-resolution \"where\" model (BRT on the 3 arc-second layers of the fine module), trained on %d record cells in the training region. Colours compare each cell with those record cells.", NROW(fit$presence)),
+	preview_pdf = figure_file("fine_map"))
 cat("Wrote", kml_file, "\n")

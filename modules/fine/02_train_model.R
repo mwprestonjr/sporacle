@@ -1,18 +1,18 @@
-#Script 10B (extension). Fine-resolution "where" model: records in the training region at ~90 m
-#Like Sc9, at 3 arc-seconds on Sc10A's layers, for one region (fine_train_region, e.g. California),
+#fine/02_train_model.R: Fine-resolution "where" model: records in the training region at ~90 m
+#Like where/02_train_model, at 3 arc-seconds on fine/01_build_layers's layers, for one region (fine_train_region, e.g. California),
 #with BRT only. Presences are the GBIF records within fine_max_uncertainty_m, one per 90 m cell;
 #background points are random land cells in the region. Three evaluations:
 #  - spatial block cross-validation: fine_block_deg blocks assigned to fine_folds folds
 #  - transfer test: fit without the map region (fine_map_region, e.g. southern California), then
 #    score that region's records against its background: can the model carry over to an area
 #    it has not seen? Skipped if the map region has fewer than fine_min_transfer_presences presences.
-#  - final model on all points, saved for Sc10C's map
+#  - final model on all points, saved for fine/03_map_google_earth's map
 rm(list = ls())
 
 #Load libraries
 library(here) #Paths are relative to the project root
-source(here("config.R")) #Species, file names and settings
-source(here("scripts/static_helpers.R")) #filter_predictors
+source(here("config/settings.R")) #Species, file names and settings
+source(here("R/layers.R")) #filter_predictors
 library(terra)
 library(dismo)
 library(gbm)
@@ -55,7 +55,7 @@ block_ids <- unique(block)
 fold_of_block <- setNames(sample(rep_len(1:fine_folds, length(block_ids))), block_ids)
 fold <- fold_of_block[block]
 
-#BRT; halves the learning rate if gbm.step stops before reaching enough trees (as in Sc9)
+#BRT; halves the learning rate if gbm.step stops before reaching enough trees (as in where/02_train_model)
 fit_brt <- function(data) {
 	learning_rate <- where_brt$learning.rate
 	for (attempt in 1:4) {
@@ -137,6 +137,6 @@ names(importance) <- c("predictor", "brt_relative_influence")
 write.table(importance, file = file.path(out_dir, "variable_importance.csv"), sep = ",", row.names = FALSE)
 print(importance, row.names = FALSE, digits = 3)
 
-#Final BRT and its training data, for Sc10C's map; written last: the Makefile's marker that Sc10B finished
+#Final BRT and its training data, for fine/03_map_google_earth's map; written last: the Makefile's marker that fine/02_train_model finished
 saveRDS(list(brt = brt_model, model_data = model_data, presence = points[points$dependent == 1, c("x", "y")]), file.path(out_dir, "brt_model.rds"))
 cat("Wrote", files$fine_dir_out, "\n")

@@ -1,21 +1,21 @@
-#Script 9B (extension). Response of the "where" model to each static covariate
-#Partial dependence of Sc9's final BRT: predicted suitability as one predictor varies while
+#where/03_partial_dependence.R: Response of the "where" model to each static covariate
+#Partial dependence of where/02_train_model's final BRT: predicted suitability as one predictor varies while
 #the others are averaged over the data. Shows which values of each predictor the model favours
 #(e.g. how much soil clay), alongside the values at the presence cells and the background.
 rm(list = ls())
 
 #Load libraries
 library(here) #Paths are relative to the project root
-source(here("config.R")) #Species, file names and settings
+source(here("config/settings.R")) #Species, file names and settings
 library(gbm)
 
 out_dir <- from_root(files$where_dir)
-fit <- readRDS(file.path(out_dir, "brt_model.rds")) #saved by Sc9: final BRT and its training data
+fit <- readRDS(file.path(out_dir, "brt_model.rds")) #saved by where/02_train_model: final BRT and its training data
 brt_model <- fit$brt
 model_data <- fit$model_data
 best_trees <- brt_model$gbm.call$best.trees
 
-#Units of the static layers (Sc5C)
+#Units of the static layers (where/01_build_layers)
 units <- c(elevation = "m", slope = "degrees", northness = "1 = north-facing", eastness = "1 = east-facing",
 	tpi = "m; negative = valley or lower slope", tri = "m", soil_phh2o = "pH", soil_soc = "g/kg", soil_nitrogen = "g/kg",
 	soil_clay = "%", soil_sand = "%", tree_cover = "fraction of cell", host_n = "number of host ranges")
@@ -23,7 +23,7 @@ axis_label <- function(v) if (v %in% names(units)) sprintf("%s (%s)", v, units[[
 
 influence <- summary(brt_model, plotit = FALSE)
 dir.create(here("figures"), showWarnings = FALSE)
-pdf(figure_file("Sc9B"), width = 11, height = 8.5)
+pdf(figure_file("where_partial_dependence"), width = 11, height = 8.5)
 par(mfrow = c(3, 4), mar = c(4.5, 4, 2.5, 1), oma = c(0, 0, 2, 0))
 curves <- list()
 for (k in seq_len(NROW(influence))) {

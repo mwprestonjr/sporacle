@@ -1,15 +1,15 @@
-#Script 9 (extension). "Where" model: habitat suitability from the static covariates
-#Sc7's "when" model compares each observation with random dates at the same place, so it
+#where/02_train_model.R: "Where" model: habitat suitability from the static covariates
+#when/07_train_models's "when" model compares each observation with random dates at the same place, so it
 #learns timing but not habitat. This model compares observation locations with random
-#background locations in the study area, using the static layers from Sc5C (topography,
+#background locations in the study area, using the static layers from where/01_build_layers (topography,
 #soil, trees). Evaluated by spatial block cross-validation (250 km cells as blocks),
 #then refitted on all data and mapped.
 rm(list = ls())
 
 #Load libraries
 library(here) #Paths are relative to the project root
-source(here("config.R")) #Species, file names and settings
-source(here("scripts/static_helpers.R")) #filter_predictors
+source(here("config/settings.R")) #Species, file names and settings
+source(here("R/layers.R")) #filter_predictors
 library(terra)
 library(dismo)
 library(gbm) #summary() and predict() methods for the BRT models fitted on worker processes
@@ -22,11 +22,11 @@ terraOptions(memfrac = terra_memfrac, tempdir = tempdir())
 out_dir <- from_root(files$where_dir)
 dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
 dir.create(here("figures"), showWarnings = FALSE)
-pdf(figure_file("Sc9"))
+pdf(figure_file("where_model"))
 
 static_layers <- rast(from_root(files$static_layers))
 
-#Presences: spatially downsampled records (Sc2) with precise coordinates, one per 30" cell
+#Presences: spatially downsampled records (data/03_remove_spatial_bias) with precise coordinates, one per 30" cell
 records <- read.table(from_root(files$spatial), header = TRUE, sep = ",")
 if ("uncertainty_m" %in% names(records)) {
 	precise <- is.na(records$uncertainty_m) | records$uncertainty_m <= where_max_uncertainty_m
@@ -86,7 +86,7 @@ predict_rf <- function(model, newdata) predict(model, newdata, type = "prob")[, 
 
 ##### SPATIAL BLOCK CROSS-VALIDATION AND FINAL MODELS #####
 #The where_folds cross-validation fits and the final fit on all data are independent, so they run
-#in parallel on up to model_cores worker processes (config.R), each with its own random stream.
+#in parallel on up to model_cores worker processes (config/settings.R), each with its own random stream.
 tasks <- c(seq_len(where_folds), 0) #0 = final models on all data
 RNGkind("L'Ecuyer-CMRG")
 set.seed(seed)
@@ -159,6 +159,6 @@ par(mar = c(4, 9, 3, 1)) #room for the predictor names
 barplot(rev(importance$brt_relative_influence), names.arg = rev(importance$predictor), horiz = TRUE, las = 1,
 	cex.names = 0.6, main = "BRT relative influence (%)")
 invisible(dev.off())
-#Final BRT and its training data, for Sc9B's partial dependence. Written last: the Makefile's marker that Sc9 finished
+#Final BRT and its training data, for where/03_partial_dependence's partial dependence. Written last: the Makefile's marker that where/02_train_model finished
 saveRDS(list(brt = brt_model, model_data = model_data), file.path(out_dir, "brt_model.rds"))
 cat("Wrote", files$where_dir, "\n")

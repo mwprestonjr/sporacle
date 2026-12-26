@@ -1,8 +1,8 @@
-#Script 5. Generate table to use for feature extraction
+#when/03_add_random_dates.R: Generate table to use for feature extraction
 rm(list = ls())
 #Load libraries
 library(here) #Paths are relative to the project root
-source(here("config.R")) #Species, file names and settings
+source(here("config/settings.R")) #Species, file names and settings
 library(lubridate)
 
 #Set random seed
@@ -11,11 +11,11 @@ set.seed(seed)
 #Load bechmarck observation data
 #Expected headers: "ID", "Species",	"latitude",	"longitude", "day", "month", "year"
 
-event_data <- read.table(from_root(files$sc5_input), header=TRUE, sep = ",") #Spatially or also temporally corrected records, per use_temporal_correction in config.R
+event_data <- read.table(from_root(files$when_input), header=TRUE, sep = ",") #Spatially or also temporally corrected records, per use_temporal_correction in config/settings.R
 
 #Generate records having random dates and coordinates of observation records to represent available weather conditions
 for (i in 1:NROW(event_data)) {
-	#Generate n_pseudo_absences (config.R) random dates per record
+	#Generate n_pseudo_absences (config/settings.R) random dates per record
 	event_record <-  event_data[i,]
 	start_date <- paste0(event_record$year,'/01/01')
 	end_date <- paste0(event_record$year,'/12/31')

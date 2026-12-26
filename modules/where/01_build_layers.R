@@ -1,7 +1,7 @@
-#Script 5C (extension). Build the static covariate layers (topography, soil, trees) for the study area
+#where/01_build_layers.R: Build the static covariate layers (topography, soil, trees) for the study area
 #Writes one multi-layer GeoTIFF on a 30 arc-second (~1 km) grid covering the records plus
-#static_buffer_deg (config.R). Sc6C extracts it at the records ("when" model, optional)
-#and Sc9 samples background points from it and maps predictions ("where" model).
+#static_buffer_deg (config/settings.R). when/06_add_static_covariates extracts it at the records ("when" model, optional)
+#and where/02_train_model samples background points from it and maps predictions ("where" model).
 #
 #Sources (read remotely: only the study area is transferred, not the global files):
 #  Topography: WorldClim 2.1 elevation, 30 arc-seconds (from SRTM); slope, aspect, TPI and TRI derived here
@@ -14,9 +14,9 @@ rm(list = ls())
 
 #Load libraries
 library(here) #Paths are relative to the project root
-source(here("config.R")) #Species, file names and settings
+source(here("config/settings.R")) #Species, file names and settings
 library(terra)
-source(here("scripts", "static_helpers.R")) #climate layers
+source(here("R/layers.R")) #climate layers
 
 #todisk: keep every layer in a temporary file. terra judges each layer alone against memfrac, so
 #for a large study area (about 400 MB per layer for M. americana) the 20+ layers held at once
@@ -36,7 +36,7 @@ study_area <- ext(
 	snap(min(180, max(records$longitude) + static_buffer_deg), ceiling),
 	snap(max(-90, min(records$latitude) - static_buffer_deg), floor),
 	snap(min(90, max(records$latitude) + static_buffer_deg), ceiling))
-hosts <- host_trees[[species]]
+hosts <- host_trees
 layer_names <- static_layer_names(hosts)
 
 #Reuse the layers if a previous run built them for the same area and settings
@@ -123,12 +123,12 @@ if (length(hosts) > 0) {
 static_layers <- c(topography, soil, climate, trees)
 #Sea and lakes have no elevation: mask every layer to land
 static_layers <- mask(static_layers, elevation)
-if (!identical(names(static_layers), layer_names)) stop("Layer names ", paste(names(static_layers), collapse = " "), " differ from config.R: ", paste(layer_names, collapse = " "))
+if (!identical(names(static_layers), layer_names)) stop("Layer names ", paste(names(static_layers), collapse = " "), " differ from config/settings.R: ", paste(layer_names, collapse = " "))
 writeRaster(static_layers, paste0(out_file, ".part.tif"), overwrite = TRUE, gdal = c("COMPRESS=DEFLATE"))
 invisible(file.rename(paste0(out_file, ".part.tif"), out_file))
 writeLines(settings, settings_file)
 
-pdf(figure_file("Sc5C"))
+pdf(figure_file("where_layers"))
 plot(static_layers, maxnl = nlyr(static_layers))
 dev.off()
 print(global(static_layers, c("mean", "min", "max"), na.rm = TRUE))

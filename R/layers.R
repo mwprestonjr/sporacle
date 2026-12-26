@@ -1,4 +1,4 @@
-#Shared helpers for the static layers (Sc5C, Sc10A): cached downloads and climate layers
+#Shared helpers for the static layers (where/01_build_layers, fine/01_build_layers): cached downloads and climate layers
 library(terra)
 
 #Download a file to the cache unless it is there; returns NA if the server has no such file
@@ -24,7 +24,7 @@ fetch <- function(url, file) {
 #  precip_winter December-February precipitation (mm)
 #  precip_spring March-May precipitation (mm)
 #  snow_share    share of the year's precipitation that falls in months with mean temperature at or
-#                below snow_threshold_c (config.R): a monthly proxy for snow vs rain
+#                below snow_threshold_c (config/settings.R): a monthly proxy for snow vs rain
 derive_climate <- function(tavg, prec) {
 	cold <- tavg <= snow_threshold_c
 	climate <- c(mean(tavg), prec[[12]] + prec[[1]] + prec[[2]], prec[[3]] + prec[[4]] + prec[[5]], sum(prec * cold) / sum(prec))
@@ -100,7 +100,7 @@ snodas_april1 <- function(years, cache_dir) {
 	setNames(mean(swe, na.rm = TRUE), "snowpack_apr1")
 }
 
-#Correlation filter of the where models (Sc9, Sc10B): drops constant columns, then any predictor that
+#Correlation filter of the where models (where/02_train_model, fine/02_train_model): drops constant columns, then any predictor that
 #correlates above cutoff with one in keep, then caret::findCorrelation on the rest. Predictors in keep
 #stay even when they correlate with each other. Returns the names of the predictors kept.
 filter_predictors <- function(predictors, cutoff, keep = character(0)) {

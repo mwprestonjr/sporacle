@@ -1,11 +1,11 @@
-#Script 3. Uncover temporal patterns of observation effort based on benchmark taxa
+#when/01_benchmark_observation_effort.R: Uncover temporal patterns of observation effort based on benchmark taxa
 rm(list = ls())
 #Load libraries
 library(here) #Paths are relative to the project root
-source(here("config.R")) #Species, file names and settings
+source(here("config/settings.R")) #Species, file names and settings
 
 #Save plots to figures/ when run with Rscript (otherwise R writes Rplots.pdf to the working directory)
-if (!interactive()) { dir.create(here("figures"), showWarnings = FALSE); pdf(figure_file("Sc3")) }
+if (!interactive()) { dir.create(here("figures"), showWarnings = FALSE); pdf(figure_file("when_benchmark")) }
 
 library(raster) 
 library(maps) #world outline for visual checks (replaces maptools, archived on CRAN)
@@ -13,7 +13,7 @@ library(sp)
 library(lubridate)
 
 #Folder with daily ERA5 weather rasters (subfolders Tmean, Tmin, Tmax, Precip, Wind, Snow)
-era5_dir <- from_root(era5_dir) #from config.R
+era5_dir <- from_root(era5_dir) #from config/settings.R
 
 #Set random seed
 set.seed(seed) 

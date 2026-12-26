@@ -10,47 +10,53 @@ Sporacle predicts the timing of ecological events, such as mushroom fruiting, at
 2. pairs each observation with random dates in the same year at the same spot. These dates stand for the weather conditions available that year,
 3. extracts about 70 weather features (temperature, growing degree-days, precipitation, wind, snow) over the days and months before each date, from daily weather: NASA POWER point data (default, downloaded automatically) or the AgERA5 rasters used in the paper,
 4. trains boosted regression trees (BRT), random forests (RF) and their ensemble, leaving one year out at a time to measure how well each model predicts,
-5. optionally checks the models in a region they were not trained on (Sc8).
+5. optionally checks the models in a region they were not trained on.
 
-An extension (Sc0, Sc5C, Sc6C, Sc9–Sc9C, Sc10A–Sc10C) adds static covariates (topography, soil and trees) and a separate "where" model of habitat, starting with two morels, *Morchella snyderi* and *M. americana*, downloaded from GBIF. See [Extension](#extension-static-covariates-and-the-where-model).
+An extension adds static covariates (topography, soil, climate and trees) and a separate "where" model of habitat, at ~1 km for North America and ~90 m for California, for species downloaded from GBIF: two morels (*Morchella snyderi*, *M. americana*), the California golden chanterelle (*Cantharellus californicus*) and the spring king bolete (*Boletus rex-veris*). See [Extension](#extension-static-covariates-and-the-where-model).
 
 The bundled examples are *Craterellus tubaeformis* (winter chanterelle, the default throughout) and *Popillia japonica* (Japanese beetle), with *Pinus* records as a benchmark of observation effort.
 
 ## Layout
 
 ```
-data/       inputs: observation records, reference raster and 250 km grid
-scripts/    pipeline scripts Sc0–Sc9, run in numeric order
-results/    tables the scripts write (git-ignored)
-figures/    plots the scripts write (git-ignored)
-config.R    settings: species, weather source, bias correction, model parameters
-Makefile    runs the pipeline steps
-environment.yml     conda environment (R and most packages)
-cran-packages.txt   packages installed from CRAN on top of it
-install.R           installs cran-packages.txt; `--check` verifies everything loads
+config/settings.R    settings shared by all species: weather source, bias correction, model parameters
+config/species/      one file per species: records, GBIF name, host trees, modules (see its README)
+modules/data/        records: GBIF download, duplicates, spatial bias
+modules/when/        the paper's timing model: random dates, weather, features, training, evaluation
+modules/where/       ~1 km habitat model: layers, model, partial dependence, Google Earth map
+modules/fine/        ~90 m habitat model for California: layers, model, Google Earth map
+R/                   functions the modules share (layer downloads, climate, Google Earth output)
+data/                inputs: observation records, reference raster and 250 km grid
+results/, figures/   tables and plots the modules write (git-ignored)
+Makefile             runs the modules
+environment.yml      conda environment (R and most packages)
+cran-packages.txt    packages installed from CRAN on top of it
+install.R            installs cran-packages.txt; `--check` verifies everything loads
 ```
 
-| Script | Step | Weather data |
-|---|---|---|
-| Sc0 (extension) | Download a species' records from GBIF | — |
-| Sc1 | Remove duplicate records within the same 0.25° cell and day | — |
-| Sc2 | Downsample over-recorded 250 km grid cells (spatial bias) | — |
-| Sc3 (optional) | Fit a GLM of observation effort on the *Pinus* benchmark records | AgERA5 |
-| Sc4 (optional) | Resample events by inverse observation effort (temporal bias) | AgERA5 |
-| Sc5 | Add 12 random-date pseudo-absences per observation | — |
-| Sc5B | Download NASA POWER daily weather for the grid cells with records | NASA POWER |
-| Sc5C (extension) | Build topography, soil and tree layers for the study area | — |
-| Sc6 | Extract weather features for every record from raster stacks | AgERA5 |
-| Sc6B | Extract the same features from NASA POWER point series | NASA POWER |
-| Sc6C (extension) | Add the static covariates to the weather features | — |
-| Sc7 | Train and evaluate BRT, RF and ensemble models, leaving one year out | — |
-| Sc8A / Sc8B | Regional evaluation: *C. tubaeformis* in Denmark and *P. japonica* in Italy | — |
-| Sc9 (extension) | "Where" model: observation locations vs random background, on the static covariates | — |
-| Sc9B (extension) | Partial dependence of the where model: the values of each covariate it favours (e.g. how much soil clay), with presence vs background values | — |
-| Sc9C (extension) | The where model's BRT predicted on every 30" (~1 km) cell, as a Google Earth overlay to view over satellite imagery | — |
-| Sc10A (extension) | Static layers at 3" (~90 m) for one region (California): Copernicus DEM, SoilGrids 250 m, PRISM climate, SNODAS snowpack, Hansen canopy cover | — |
-| Sc10B (extension) | Fine-resolution where model (BRT) on the region's precise records, with block cross-validation and a transfer test to the map region | — |
-| Sc10C (extension) | The fine model mapped on the map region (southern California mountains) at ~90 m, for Google Earth | — |
+Each module's scripts are numbered in the order they run. The paper's scripts were numbered Sc1–Sc8 and the extension's Sc0, Sc5C, Sc6C and Sc9–Sc10C:
+
+| Script | Step | Weather data | Was |
+|---|---|---|---|
+| `data/01_download_gbif.R` | Download a species' records from GBIF | — | Sc0 |
+| `data/02_remove_duplicates.R` | Remove duplicate records within the same 0.25° cell and day | — | Sc1 |
+| `data/03_remove_spatial_bias.R` | Downsample over-recorded 250 km grid cells (spatial bias) | — | Sc2 |
+| `when/01_benchmark_observation_effort.R` (optional) | Fit a GLM of observation effort on the *Pinus* benchmark records | AgERA5 | Sc3 |
+| `when/02_remove_temporal_bias.R` (optional) | Resample events by inverse observation effort (temporal bias) | AgERA5 | Sc4 |
+| `when/03_add_random_dates.R` | Add 12 random-date pseudo-absences per observation | — | Sc5 |
+| `when/04_download_power_weather.R` | Download NASA POWER daily weather for the grid cells with records | NASA POWER | Sc5B |
+| `when/05_extract_features_era5.R` | Extract weather features for every record from raster stacks | AgERA5 | Sc6 |
+| `when/05_extract_features_power.R` | Extract the same features from NASA POWER point series | NASA POWER | Sc6B |
+| `when/06_add_static_covariates.R` | Add the static covariates to the weather features (`when_static`) | — | Sc6C |
+| `when/07_train_models.R` | Train and evaluate BRT, RF and ensemble models, leaving one year out | — | Sc7 |
+| `when/08_evaluate_*.R` | Regional evaluation: *C. tubaeformis* in Denmark and *P. japonica* in Italy | — | Sc8A, Sc8B |
+| `where/01_build_layers.R` | Build topography, soil, climate and tree layers for the study area (~1 km) | — | Sc5C |
+| `where/02_train_model.R` | "Where" model: observation locations vs random background, on the static covariates | — | Sc9 |
+| `where/03_partial_dependence.R` | Partial dependence: the values of each covariate the model favours (e.g. how much soil clay) | — | Sc9B |
+| `where/04_map_google_earth.R` | The BRT predicted on every 30" (~1 km) cell, as a Google Earth overlay | — | Sc9C |
+| `fine/01_build_layers.R` | Layers at 3" (~90 m) for California: Copernicus DEM, SoilGrids 250 m, PRISM climate, SNODAS snowpack, Hansen canopy cover | — | Sc10A |
+| `fine/02_train_model.R` | Fine where model (BRT) on precise records, with block cross-validation and a transfer test to the map region | — | Sc10B |
+| `fine/03_map_google_earth.R` | The fine model mapped on the species' map region at ~90 m, for Google Earth | — | Sc10C |
 
 All paths are relative to the project root, through the [`here`](https://here.r-lib.org/) package and the `.here` marker file. Scripts work from any working directory.
 
@@ -93,23 +99,25 @@ conda install -c conda-forge r-raster r-terra r-dismo
 
 ## Configuration
 
-All settings live in [config.R](config.R), which every script sources and the Makefile reads. The main ones:
+Settings shared by all species live in [config/settings.R](config/settings.R), which every script sources and the Makefile reads. The main ones:
 
 | Setting | Default | What it does |
 |---|---|---|
-| `species` | `C_tubaeformis` | Which records to model, by its label in `observation_files` (the bundled `C_tubaeformis` and `P_japonica`, or the GBIF morels `M_snyderi` and `M_americana`). The label goes into every output file name, so species don't overwrite each other. `make ... SPECIES=<label>` overrides it for one run. |
+| `species` | `C_tubaeformis` | Which species to run, by the name of its file in `config/species/`. The label goes into every output file name, so species don't overwrite each other. `make ... SPECIES=<label>` sets it. |
 | `weather_source` | `"power"` | `"power"` for NASA POWER point data or `"era5"` for AgERA5 rasters (see Inputs) |
-| `use_temporal_correction` | `FALSE` | Whether Sc5 uses the temporally corrected records (runs Sc3 + Sc4, needs AgERA5) |
+| `use_temporal_correction` | `FALSE` | Whether the when module uses temporally corrected records (runs `when/01` + `when/02`, needs AgERA5) |
 | `n_pseudo_absences` | `12` | Random dates per observation |
-| `brt`, `rf_ntree`, `correlation_cutoff` | paper's values | Model settings for Sc7 (the cutoff also applies to the where models) |
+| `brt`, `rf_ntree`, `correlation_cutoff` | paper's values | Settings of the when model (the cutoff also applies to the where models) |
 | `climate_layers`, `where_keep_predictors` | 4 layers; winter and spring precipitation | Climate layers of the where models, and predictors the correlation filter must keep |
-| `seed`, `cores_reserved`, `terra_memfrac` | `0`, `8`, `0.3` | Random seed and Sc6's CPU and memory use |
-| `when_static` | `FALSE` | Add the static covariates to Sc7's "when" model (see Extension) |
-| `model_cores` | all cores but one | Sc7 fits the held-out years in parallel, one R worker process per year, up to this many (at most 7 for 2015–2021); `1` runs them one after another; `make ... CORES=4` (or the `SPORACLE_CORES` environment variable) overrides it without editing config.R. Each year gets its own random stream, so results do not depend on this value. Sc9 runs its cross-validation folds and final fit the same way |
+| `seed`, `cores_reserved`, `terra_memfrac` | `0`, `8`, `0.3` | Random seed, and the CPU and memory use of AgERA5 feature extraction |
+| `when_static` | `FALSE` | Add the static covariates to the "when" model (see Extension) |
+| `model_cores` | all cores but one | The when model fits its held-out years in parallel, one R worker process per year, up to this many (at most 7 for 2015–2021); `1` runs them one after another; `make ... CORES=4` (or the `SPORACLE_CORES` environment variable) overrides it. Each year gets its own random stream, so results do not depend on this value. The where models run their cross-validation folds and final fit the same way |
 
-It also holds input paths (`reference_raster_file`, `grid_250km_file`, `benchmark_file`, `era5_dir`, `power_dir`), Sc2/Sc3's outlier rule and Sc3's benchmark filters. Output file names are derived from these settings at the bottom of the file.
+It also holds input paths (`reference_raster_file`, `grid_250km_file`, `benchmark_file`, `era5_dir`, `power_dir`), the outlier rule for spatial bias and the benchmark filters. Output file names are derived from these settings at the bottom of the file.
 
-Editing `config.R` makes `make` rerun the steps that depend on it. Settings that change file names (`species`, `use_temporal_correction`, `weather_source`) write new files next to the old ones instead of overwriting them.
+**Species** each have a file in [config/species/](config/species/) with their records, scientific name, whether to download them from GBIF, candidate host trees, and the modules they run in (`species_modules`); see [its README](config/species/README.md). A species file is read after the shared settings, so it can also override any of them for that species. To add a species, copy a file and edit it.
+
+Editing the settings or a species file makes `make` rerun the steps that depend on them. Settings that change file names (`species`, `use_temporal_correction`, `weather_source`) write new files next to the old ones instead of overwriting them.
 
 ## Inputs
 
@@ -117,48 +125,49 @@ Editing `config.R` makes `make` rerun the steps that depend on it. Settings that
 
 | File | Records | Used by |
 |---|---|---|
-| `0_Ctubaeformis_visually_checked_but_no_automated_cleaning.csv` | 3,057 | Sc1, Sc8A |
-| `0_Pjaponica_visually_checked_but_no_automated_cleaning.csv` | 15,529 | Sc8B |
-| `0_Pinus_cleaned.csv` | 317,709 | Sc3 (benchmark taxon) |
+| `0_Ctubaeformis_visually_checked_but_no_automated_cleaning.csv` | 3,057 | data module, `when/08_evaluate_ctubaeformis_denmark.R` |
+| `0_Pjaponica_visually_checked_but_no_automated_cleaning.csv` | 15,529 | data module, `when/08_evaluate_pjaponica_italy.R` |
+| `0_Pinus_cleaned.csv` | 317,709 | `when/01_benchmark_observation_effort.R` (benchmark taxon) |
 
 **Spatial references** in `data/`:
 - `Example_reference_raster_025deg_resolution.tif`: the 0.25° grid that matches the AgERA5 rasters
 - `reference_250km_grid/Grid_250km.shp`: the 250 km grid used for spatial-bias correction
 
-**Daily weather** comes from one of two sources, chosen with `weather_source` in `config.R`. Both provide the six variables the features need: mean, minimum and maximum temperature, precipitation, wind speed and snow depth, for 2014–2021 (each record needs the 365 days before it).
+**Daily weather** comes from one of two sources, chosen with `weather_source` in `config/settings.R`. Both provide the six variables the features need: mean, minimum and maximum temperature, precipitation, wind speed and snow depth, for 2014–2021 (each record needs the 365 days before it).
 
-*NASA POWER (default).* [NASA POWER](https://power.larc.nasa.gov/) serves daily point time series from the MERRA-2 reanalysis through a free API with no account. `make weather` (Sc5B) downloads one series per 0.5° × 0.625° POWER grid cell that holds records: 691 requests and about 25 minutes for the bundled chanterelle data. The series are cached in `data/power/cells/`, so an interrupted download resumes and later runs reuse them. Sc6B then computes the same 67 features as Sc6, with the same day windows and column names, so Sc7 runs unchanged.
+*NASA POWER (default).* [NASA POWER](https://power.larc.nasa.gov/) serves daily point time series from the MERRA-2 reanalysis through a free API with no account. `when/04_download_power_weather.R` downloads one series per 0.5° × 0.625° POWER grid cell that holds records: 691 requests and about 25 minutes for the bundled chanterelle data. The series are cached in `data/power/cells/`, so an interrupted download resumes and later runs reuse them. `when/05_extract_features_power.R` then computes the same 67 features as the AgERA5 version, with the same day windows and column names, so the model step runs unchanged.
 
 This is a lighter stand-in, not what the paper used. MERRA-2 is coarser than AgERA5 (0.5° × 0.625° instead of 0.1° resampled to 0.25°), so nearby records can share one weather series, and model results will differ from the paper's.
 
-*AgERA5 rasters (the paper's data).* The paper used AgERA5 (*Agrometeorological indicators from 1979 to present derived from reanalysis*, dataset `sis-agrometeorological-indicators` on the [Copernicus Climate Data Store](https://cds.climate.copernicus.eu/)), resampled from 0.1° to 0.25°. These aren't included and must be downloaded and prepared yourself (a free account is needed). Put them in `data/era5/`, or set `era5_dir` in `config.R` to your copy, with one subfolder per variable:
+*AgERA5 rasters (the paper's data).* The paper used AgERA5 (*Agrometeorological indicators from 1979 to present derived from reanalysis*, dataset `sis-agrometeorological-indicators` on the [Copernicus Climate Data Store](https://cds.climate.copernicus.eu/)), resampled from 0.1° to 0.25°. These aren't included and must be downloaded and prepared yourself (a free account is needed). Put them in `data/era5/`, or set `era5_dir` in `config/settings.R` to your copy, with one subfolder per variable:
 
 ```
 <era5_dir>/Tmean  Tmin  Tmax  Precip  Wind  Snow
 ```
 
-- Sc6 sorts the `.tif` files in each folder by name and indexes them by day, counting `era5_first_day` (2014-01-01) as day 1. Each folder must therefore hold one raster per day, in order and without gaps, starting on that day.
-- Sc3 and Sc4 look up files by date: `Tmean/ERA5AG_tmean_YYYY_MM_DD.tif`, `Precip/ERA5AG_Precip_YYYY_MM_DD.tif` and `Wind/ERA5AG_wind_YYYY_MM_DD.tif`. They have no NASA POWER version.
-- Temperatures are in kelvin (Sc6 subtracts 273.15 for the degree-day features). Sc6B converts POWER's °C to kelvin so both paths give features in the same units.
+- `when/05_extract_features_era5.R` sorts the `.tif` files in each folder by name and indexes them by day, counting `era5_first_day` (2014-01-01) as day 1. Each folder must therefore hold one raster per day, in order and without gaps, starting on that day.
+- `when/01` and `when/02` look up files by date: `Tmean/ERA5AG_tmean_YYYY_MM_DD.tif`, `Precip/ERA5AG_Precip_YYYY_MM_DD.tif` and `Wind/ERA5AG_wind_YYYY_MM_DD.tif`. They have no NASA POWER version.
+- Temperatures are in kelvin (the AgERA5 version subtracts 273.15 for the degree-day features). The POWER version converts POWER's °C to kelvin so both paths give features in the same units.
 
 ## Usage
 
 Run every command from the project root, with the environment active (`conda activate sporacle`).
 
 ```sh
-make install     # add the CRAN-only packages
-make test        # check the packages load, then run Sc1 → Sc2 → Sc5 on the bundled data
-make pipeline    # full workflow: Sc1 → Sc2 → Sc5 → Sc5B → Sc6B → Sc7 (with the default config)
-make weather     # Sc5B only: download NASA POWER weather
-make features    # Sc6B, or Sc6 when weather_source is "era5"
-make train       # Sc7, runs the earlier steps first if their output is missing
-make temporal    # optional Sc3 + Sc4, needs AgERA5 rasters
-make clean       # delete everything in results/ and figures/
+make install                    # add the CRAN-only packages
+make test                       # check the packages load, then run the data module and random dates on the bundled data
+make data SPECIES=M_snyderi     # records: GBIF download, duplicates, spatial bias
+make when SPECIES=C_tubaeformis # timing model: data → random dates → weather → features → training
+make where SPECIES=M_snyderi    # ~1 km habitat model, partial dependence and Google Earth map
+make fine SPECIES=B_rexveris    # ~90 m habitat model and Google Earth map
+make where SPECIES="C_californicus B_rexveris"  # several species, one after another
+make where                      # every species whose file lists "where" in species_modules
+make clean                      # delete everything in results/ and figures/
 ```
 
-Make reruns a step only when its inputs have changed. To run a single step, use `make dedup`, `make spatial` or `make prepare`.
+Each module runs the earlier steps it needs (e.g. `make where` runs the data module first), and make reruns a step only when its inputs have changed: after editing only map settings, `make where` redraws the map without refitting the model.
 
-`make pipeline` follows `config.R`: it uses Sc5B + Sc6B or Sc6 depending on `weather_source`, and adds Sc3 + Sc4 when `use_temporal_correction` is `TRUE`. Before it starts, it checks that the R packages load and, when AgERA5 is needed, that the rasters exist, so a missing input stops it right away instead of partway through. Sc8 is not included because it needs edits first (see Known limitations).
+`make when` follows the settings: it uses the NASA POWER or AgERA5 scripts depending on `weather_source`, and adds the temporal-bias steps when `use_temporal_correction` is `TRUE`. Before it starts, it checks that the R packages load and, when AgERA5 is needed, that the rasters exist, so a missing input stops it right away instead of partway through. The regional evaluations (`when/08_*`) are not included because they need edits first (see Known limitations).
 
 To use an R outside the environment, set `RSCRIPT`:
 
@@ -166,40 +175,42 @@ To use an R outside the environment, set `RSCRIPT`:
 make test RSCRIPT="C:/Program Files/R/R-4.5.1/bin/Rscript.exe"
 ```
 
-The scripts can also be run on their own, for example `Rscript scripts/Sc1.Removal_of_duplicates_from_event_observation_data.R`, or line by line in RStudio. Many steps draw plots for visual checking. Under `Rscript` they are saved to `figures/<species>_<script>.pdf` (for example `figures/C_tubaeformis_Sc1.pdf`). In an interactive session they appear on screen.
+The scripts can also be run on their own, for example `SPORACLE_SPECIES=M_snyderi Rscript modules/data/02_remove_duplicates.R`, or line by line in RStudio. Many steps draw plots for visual checking. Under `Rscript` they are saved to `figures/<species>_<name>.pdf` (for example `figures/C_tubaeformis_data_duplicates.pdf`). In an interactive session they appear on screen.
 
 ## Outputs
 
-Everything is written to `results/`, with `<species>` from `config.R`:
+Everything is written to `results/`, with `<species>` the species label:
 
-| Step | File |
+| Script | File |
 |---|---|
-| Sc1 | `<species>_no_spacetime_duplicates.csv` |
-| Sc2 | `<species>_no_spacetime_duplicates_and_spatial_bias_downsampled.csv` |
-| Sc3 | `Benchmark_taxa_no_duplicates_and_spatial_bias_corrected.csv`, `Benchmark_taxa_with_predictors_of_observation_effort.csv` |
-| Sc4 | `..._and_temporal_bias_corrected.csv` |
-| Sc5 | `..._prepared_for_features_extraction.csv`. The `dependent` column is 1 for an observation and 0 for a random date. |
-| Sc6 | `Extracted_features_<species>_...csv`: one row per record, with the weather features |
-| Sc6B | `Extracted_features_POWER_<species>_...csv`: the same, from NASA POWER |
-| Sc7 | A folder `predictions_<species>_..._<weather>/` with `GBM_pred_<year>.csv`, `RF_pred_<year>.csv`, `Ensemble_pred_<year>.csv` (predictions for each held-out year) and `AUC.csv` (AUC per year and model, also printed to the console) |
-| Sc8 | `*_for_continuous_feature_extraction_*.csv`: daily location grids for regional prediction |
+| `data/02_remove_duplicates.R` | `<species>_no_spacetime_duplicates.csv` |
+| `data/03_remove_spatial_bias.R` | `<species>_no_spacetime_duplicates_and_spatial_bias_downsampled.csv` |
+| `when/01_benchmark_observation_effort.R` | `Benchmark_taxa_no_duplicates_and_spatial_bias_corrected.csv`, `Benchmark_taxa_with_predictors_of_observation_effort.csv` |
+| `when/02_remove_temporal_bias.R` | `..._and_temporal_bias_corrected.csv` |
+| `when/03_add_random_dates.R` | `..._prepared_for_features_extraction.csv`. The `dependent` column is 1 for an observation and 0 for a random date. |
+| `when/05_extract_features_era5.R` | `Extracted_features_<species>_...csv`: one row per record, with the weather features |
+| `when/05_extract_features_power.R` | `Extracted_features_POWER_<species>_...csv`: the same, from NASA POWER |
+| `when/07_train_models.R` | A folder `predictions_<species>_..._<weather>/` with `GBM_pred_<year>.csv`, `RF_pred_<year>.csv`, `Ensemble_pred_<year>.csv` (predictions for each held-out year) and `AUC.csv` (AUC per year and model, also printed to the console) |
+| `when/08_evaluate_*.R` | `*_for_continuous_feature_extraction_*.csv`: daily location grids for regional prediction |
+| where module | `where_<species>/`: cross-validation AUCs, variable importance, the suitability map, the final BRT (`brt_model.rds`), `partial_dependence.csv`, `response_summary.csv`, the full-resolution map `suitability_brt_30s.tif` and a `google_earth/` folder |
+| fine module | `fine_<species>/`: AUCs, variable importance, `brt_model.rds`, `suitability_brt_3s.tif` and a `google_earth/` folder |
 
-Plots go to `figures/<species>_<script>.pdf` (Sc1, Sc2 and Sc3 each write one; Sc7 writes one per held-out year, `figures/<species>_Sc7_<year>.pdf`; Sc8A and Sc8B write `figures/Sc8A.pdf` and `figures/Sc8B.pdf`).
+Plots go to `figures/<species>_<name>.pdf`: `data_duplicates`, `data_spatial_bias`, `when_benchmark`, `when_model_<year>` (one per held-out year), `where_layers`, `where_model`, `where_partial_dependence`, `where_map`, `fine_layers` and `fine_map`.
 
-Sc5B's weather cache goes to `data/power/` (git-ignored); `make clean` keeps it. The extension's downloads go to `data/gbif/` and `data/static/` (also git-ignored and kept by `make clean`), and Sc9 and Sc9B write `results/where_<species>/`: cross-validation AUCs, variable importance, the suitability map, the final BRT (`brt_model.rds`), Sc9B's `partial_dependence.csv` and `response_summary.csv` (figure `figures/<species>_Sc9B.pdf`), and Sc9C's full-resolution map `suitability_brt_30s.tif` and `google_earth/` folder.
+The NASA POWER weather cache goes to `data/power/` (git-ignored); `make clean` keeps it. The extension's downloads go to `data/gbif/` and `data/static/` (also git-ignored and kept by `make clean`).
 
-On the bundled data, `make test` produces 2,757 records after Sc1, 1,726 after Sc2 and 22,438 after Sc5 for *C. tubaeformis*, and 12,823, 10,308 and 134,004 for *P. japonica*. The counts after Sc2 match the paper's (1,726 and 10,308).
+On the bundled data, `make test` produces 2,757 records after duplicate removal, 1,726 after the spatial-bias step and 22,438 with random dates for *C. tubaeformis*, and 12,823, 10,308 and 134,004 for *P. japonica*. The counts after the spatial-bias step match the paper's (1,726 and 10,308).
 
 ## Extension: static covariates and the "where" model
 
 The paper's design compares each observation with random dates at the same place. That isolates timing, but it means anything constant at a place (elevation, soil, forest) is identical for an observation and its pseudo-absences, so on its own it cannot tell them apart. The extension therefore splits the question in two:
 
-- **"When"** (Sc7, as in the paper): is the weather right for fruiting today, here? Static covariates can be added with `when_static <- TRUE`. They then act only through interactions, e.g. fruiting needs more warmth at higher elevation.
-- **"Where"** (Sc9, new): is this a place the species occurs? Observation locations are compared with 10,000 random background locations in the study area, using the static covariates, with BRT, RF and their ensemble. Evaluation is by spatial block cross-validation: the 250 km cells of Sc2's grid are assigned to 4 folds, so test locations are far from training locations. The models are then refitted on all data and mapped.
+- **"When"** (when module, as in the paper): is the weather right for fruiting today, here? Static covariates can be added with `when_static <- TRUE`. They then act only through interactions, e.g. fruiting needs more warmth at higher elevation.
+- **"Where"** (where and fine modules, new): is this a place the species occurs? Observation locations are compared with 10,000 random background locations in the study area, using the static covariates, with BRT, RF and their ensemble. Evaluation is by spatial block cross-validation: the 250 km cells of the spatial-bias grid are assigned to 4 folds, so test locations are far from training locations. The models are then refitted on all data and mapped.
 
-**Species.** `make observations` (Sc0) downloads records from GBIF's occurrence API for the species in `gbif_species`: *Morchella snyderi* (western montane morel), *M. americana* (eastern yellow morel), *Cantharellus californicus* (California golden chanterelle) and *Boletus rex-veris* (spring king bolete), 2014–2025, with coordinates, a full date and no geospatial issues. Most records come from iNaturalist. Many morel observers obscure their locations, which iNaturalist records as an uncertainty of about 30 km. Those records are kept for the "when" model, whose weather cells are ~55 km (`gbif_max_uncertainty_m`, 30 km). The "where" model keeps only records within 1 km (`where_max_uncertainty_m`), or with no stated uncertainty. Sc0 also writes `<file>_datasets.csv` with record counts per GBIF dataset. For publication, GBIF asks for a citable download DOI from [gbif.org](https://www.gbif.org/) instead of API results.
+**Species.** The data module downloads records from GBIF's occurrence API for species whose file sets `gbif_download <- TRUE`: *Morchella snyderi* (western montane morel), *M. americana* (eastern yellow morel), *Cantharellus californicus* (California golden chanterelle) and *Boletus rex-veris* (spring king bolete), 2014–2025, with coordinates, a full date and no geospatial issues. Most records come from iNaturalist. Many morel observers obscure their locations, which iNaturalist records as an uncertainty of about 30 km. Those records are kept for the "when" model, whose weather cells are ~55 km (`gbif_max_uncertainty_m`, 30 km). The "where" model keeps only records within 1 km (`where_max_uncertainty_m`), or with no stated uncertainty. The download also writes `<file>_datasets.csv` with record counts per GBIF dataset. For publication, GBIF asks for a citable download DOI from [gbif.org](https://www.gbif.org/) instead of API results.
 
-**Static layers** (Sc5C), on a 30 arc-second (~1 km) grid over the records plus 1°, in `data/static/<species>_static_layers.tif`. The global sources are read remotely and only the study area is transferred, about 2 minutes and 170 MB for *M. snyderi*. Rerunning with the same area and layers reuses the file.
+**Static layers** (`where/01_build_layers.R`), on a 30 arc-second (~1 km) grid over the records plus 1°, in `data/static/<species>_static_layers.tif`. The global sources are read remotely and only the study area is transferred, about 2 minutes and 170 MB for *M. snyderi*. Rerunning with the same area and layers reuses the file.
 
 | Type | Layers | Source |
 |---|---|---|
@@ -208,27 +219,25 @@ The paper's design compares each observation with random dates at the same place
 | Climate | `tmean_annual` (°C), `precip_winter` (December–February, mm), `precip_spring` (March–May, mm), `snow_share` (share of the year's precipitation falling in months with mean temperature ≤ 0 °C, `snow_threshold_c`: rain vs snow) (`climate_layers`) | WorldClim 2.1 monthly normals, 1970–2000, from the geodata project's 30° tiles (cached in `data/static/worldclim/`) |
 | Trees | `tree_cover` (fraction); `host_<code>`, 1 inside the mapped range of each candidate host tree; `host_n`, the number of hosts whose range covers the cell | ESA WorldCover 2020 via geodata; Little's *Atlas of United States Trees* range maps (USGS, public domain; [GitHub copy](https://github.com/wpetry/USTreeAtlas)) |
 
-The candidate hosts are set per species in `host_trees`, as codes from Little's atlas (`Little_datatable.csv` in the GitHub copy). They are a starting point from the morel literature: Douglas-fir, ponderosa pine, grand and white fir and western larch for *M. snyderi*; elms, ashes, tulip tree, eastern cottonwood and sycamore for *M. americana*; California's oaks (coast live, valley, blue, interior live, canyon live, black and Engelmann) for *C. californicus*; white and red fir and ponderosa, Jeffrey and sugar pine for *B. rex-veris*. Edit them freely. Little's maps cover the USA, Canada and northern Mexico, and outside that area a 0 means "not mapped".
+The candidate hosts are set in each species file's `host_trees`, as codes from Little's atlas (`Little_datatable.csv` in the GitHub copy). They are a starting point from the morel literature: Douglas-fir, ponderosa pine, grand and white fir and western larch for *M. snyderi*; elms, ashes, tulip tree, eastern cottonwood and sycamore for *M. americana*; California's oaks (coast live, valley, blue, interior live, canyon live, black and Engelmann) for *C. californicus*; white and red fir and ponderosa, Jeffrey and sugar pine for *B. rex-veris*. Edit them freely. Little's maps cover the USA, Canada and northern Mexico, and outside that area a 0 means "not mapped".
 
 **Running it.** The GBIF download needs `jsonlite`, which an environment created before the extension lacks: run `conda env update -f environment.yml` once.
 
 ```sh
-make where SPECIES=M_snyderi     # Sc0 → Sc1 → Sc2 → Sc5C → Sc9
-make train SPECIES=M_snyderi     # "when" model: Sc0 → … → Sc5B → Sc6B → Sc7
-make where-response SPECIES=M_snyderi  # Sc9B: partial dependence of the where model
-make where-map SPECIES=M_snyderi       # Sc9C: ~1 km map for Google Earth
-make fine-map SPECIES=M_snyderi        # Sc10A-C: ~90 m model for California, mapped on the species' region
-make morels                      # both models, plus Sc9B, for both morels
+make where SPECIES=M_snyderi     # data module, then layers → model → partial dependence → Google Earth map
+make when SPECIES=M_snyderi      # "when" model: data module → random dates → NASA POWER weather → features → training
+make fine SPECIES=M_snyderi      # ~90 m model for California, mapped on the species' region
+make where                       # the where module for every species that lists it
 ```
 
-To add static covariates to the "when" model, set `when_static <- TRUE`. `make train` then runs Sc6C and writes its predictions to a folder ending in `_static`, next to the weather-only results.
+To add static covariates to the "when" model, set `when_static <- TRUE`. `make when` then runs `when/06_add_static_covariates.R` and writes its predictions to a folder ending in `_static`, next to the weather-only results.
 
-**Results** (2026-12-25, NASA POWER weather, default settings in config.R). The where-model rows include the climate layers, except for *M. americana* (†: 2026-12-24, before they were added; rerun with `make morels`). The "when" model was run for the morels only; its `when_static` row comes from an earlier run with faster test settings (BRT learning rate 0.02 and 2,000 trees at most, 100 RF trees).
+**Results** (2026-12-25, NASA POWER weather, default settings in `config/settings.R`). The where-model rows include the climate layers, except for *M. americana* (†: 2026-12-24, before they were added; rerun with `make where SPECIES=M_americana`). The "when" model was run for the morels only; its `when_static` row comes from an earlier run with faster test settings (BRT learning rate 0.02 and 2,000 trees at most, 100 RF trees).
 
 | | *M. snyderi* | *M. americana* | *C. californicus* | *B. rex-veris* |
 |---|---|---|---|---|
 | GBIF records (North America, 2014–2025, ≤ 30 km uncertainty) | 906 | 5,173 | 1,306 | 577 |
-| After Sc1 / Sc2 | 668 / 557 | 4,551 / 3,190 | 1,126 / 762 | 501 / 451 |
+| After duplicate removal / spatial bias | 668 / 557 | 4,551 / 3,190 | 1,126 / 762 | 501 / 451 |
 | "Where": presence cells (≤ 1 km) | 241 | 1,716 † | 273 | 218 |
 | "Where": spatial-block AUC, mean of 4 folds, BRT / RF / ensemble | 0.938 / 0.947 / 0.947 | 0.921 / 0.925 / 0.927 † | 0.955 / 0.966 / 0.967 ‡ | 0.919 / 0.925 / 0.927 |
 | "Where": ensemble AUC, range over folds | 0.927–0.964 | 0.923–0.936 † | 0.943–0.984 ‡ | 0.874–0.976 |
@@ -240,7 +249,7 @@ To add static covariates to the "when" model, set `when_static <- TRUE`. `make t
 
 Adding static covariates to the "when" model changed *M. snyderi*'s AUC by 0.001: timing is carried by the weather, as the design predicts, and the static layers belong in the "where" model. The *M. snyderi* habitat map picks out the Sierra Nevada, Cascades, Klamath Mountains and northern Rockies; the *M. americana* map, the eastern deciduous forest from the Great Lakes to the Ozarks and Appalachians. Host-tree ranges also act as a proxy for broad geography (e.g. eastern vs western North America), which their large influence for *M. americana* (43% for slippery elm) and *C. californicus* (34% for coast live oak) partly reflects. With the climate layers, winter precipitation became *M. snyderi*'s strongest predictor and its mean AUC rose from 0.934 to 0.947.
 
-**What the "where" model favours** (Sc9B partial dependence, *M. snyderi*, with the climate layers). "Rise" is the highest partial suitability over the lowest, across the central 98% of the data:
+**What the "where" model favours** (partial dependence, `where/03_partial_dependence.R`, *M. snyderi*, with the climate layers). "Rise" is the highest partial suitability over the lowest, across the central 98% of the data:
 
 | Predictor | Favoured values | Rise | Presence cells, middle half | Study area, median |
 |---|---|---|---|---|
@@ -256,15 +265,15 @@ Adding static covariates to the "when" model changed *M. snyderi*'s AUC by 0.001
 
 That is wet-winter, sandy, low-clay soil under closed forest within white fir's range, on gentle ground in valley bottoms and lower slopes. These are associations at 1 km: valley bottoms and gentle slopes are also where observers walk.
 
-**Google Earth map.** `make where-map` (Sc9C) predicts the final BRT on every 30" cell (Sc9's own map uses ~4.6 km cells for speed; about 4 minutes for *M. snyderi*) and writes `results/where_<species>/google_earth/`. Open `<species>_habitat.kml` in Google Earth Pro, or in Google Earth on the web (Projects → Open → Import KML file), keeping the folder's three files together. It shows the map over satellite imagery as a tiled overlay that sharpens to 1 km as you zoom in, a legend, and the records used to fit the model (cyan dots, named by date). Colours rank each cell against the cells where the species was recorded: a cell in the 75–100 percentile class scores at least as high as three quarters of them, one in the 10–25 class higher than only 10–25 % of them (`where_map_quantiles`); cells below the 10th percentile are left transparent. The map is BRT only: RF at full resolution would take hours for *M. americana*.
+**Google Earth map.** `where/04_map_google_earth.R` predicts the final BRT on every 30" cell (`where/02_train_model.R`'s own map uses ~4.6 km cells for speed; about 4 minutes for *M. snyderi*) and writes `results/where_<species>/google_earth/`. Open `<species>_habitat.kml` in Google Earth Pro, or in Google Earth on the web (Projects → Open → Import KML file), keeping the folder's three files together. It shows the map over satellite imagery as a tiled overlay that sharpens to 1 km as you zoom in, a legend, and the records used to fit the model (cyan dots, named by date). Colours rank each cell against the cells where the species was recorded: a cell in the 75–100 percentile class scores at least as high as three quarters of them, one in the 10–25 class higher than only 10–25 % of them (`where_map_quantiles`); cells below the 10th percentile are left transparent. The map is BRT only: RF at full resolution would take hours for *M. americana*.
 
 **Correlation filter.** Both where models drop predictors until no pair correlates above `correlation_cutoff` (0.8), except those in `where_keep_predictors` (winter and spring precipitation), which always stay; a predictor correlated above the cutoff with one of them is dropped instead. Winter and spring precipitation correlate at about 0.96 with each other in California, so the model splits their influence between them.
 
-### Fine model: California at ~90 m (Sc10A–C)
+### Fine model: California at ~90 m (fine module)
 
-Southern California has too few precise records to train a model on its own (9 presence cells at 90 m for *M. snyderi*), so the fine model is trained on all of California (`fine_train_region`) and mapped on one region per species (`fine_map_regions`): the southern California mountains (Transverse and Peninsular Ranges) by default, and the Sierra Nevada for *B. rex-veris*, which has no records in southern California.
+Southern California has too few precise records to train a model on its own (9 presence cells at 90 m for *M. snyderi*), so the fine model is trained on all of California (`fine_train_region`) and mapped on one region per species (`fine_map_region`, which a species file can set): the southern California mountains (Transverse and Peninsular Ranges) by default, and the Sierra Nevada for *B. rex-veris*, which has no records in southern California.
 
-**Layers** (Sc10A), on a 3 arc-second grid aligned with the Copernicus DEM, in `data/static/fine/<species>_fine_layers.tif` (about 4.4 GB, plus 2.5 GB of cached downloads in `data/static/fine/`; the first run takes about 40 minutes, mostly downloads):
+**Layers** (`fine/01_build_layers.R`), on a 3 arc-second grid aligned with the Copernicus DEM, in `data/static/fine/<species>_fine_layers.tif` (about 4.4 GB, plus 2.5 GB of cached downloads in `data/static/fine/`; the first run takes about 40 minutes, mostly downloads):
 
 | Type | Layers | Source |
 |---|---|---|
@@ -273,9 +282,9 @@ Southern California has too few precise records to train a model on its own (9 p
 | Climate | as at 1 km, plus `snowpack_apr1`: mean April 1 snow water equivalent (mm), 2004–2024 (`snodas_years`) | PRISM 1991–2020 monthly normals at 800 m; NOAA SNODAS (NSIDC G02158) |
 | Trees | `tree_cover`: canopy cover in 2000 with pixels lost since then set to 0, averaged from 30 m; host ranges as at 1 km | Hansen Global Forest Change v1.12; Little's range maps |
 
-**Model** (Sc10B): GBIF records in the training region within 100 m (`fine_max_uncertainty_m`) or with no stated uncertainty, one per 3" cell, against 10,000 background cells. Evaluation is by 0.5° spatial blocks in 4 folds, plus a transfer test: a model trained outside the map region is tested on the records inside it. The transfer test is skipped when the map region holds fewer than 5 presence cells (`fine_min_transfer_presences`). Writes `results/fine_<species>/` (AUC.csv, variable_importance.csv, brt_model.rds).
+**Model** (`fine/02_train_model.R`): GBIF records in the training region within 100 m (`fine_max_uncertainty_m`) or with no stated uncertainty, one per 3" cell, against 10,000 background cells. Evaluation is by 0.5° spatial blocks in 4 folds, plus a transfer test: a model trained outside the map region is tested on the records inside it. The transfer test is skipped when the map region holds fewer than 5 presence cells (`fine_min_transfer_presences`). Writes `results/fine_<species>/` (AUC.csv, variable_importance.csv, brt_model.rds).
 
-**Map** (Sc10C): the final BRT predicted on every 3" cell of the map region (2,880 × 4,319 cells for southern California), in `results/fine_<species>/suitability_brt_3s.tif` and `google_earth/<species>_fine_habitat.kml` for Google Earth Pro. Colours are as in the 1 km map; the records shown are the precise ones in the map region.
+**Map** (`fine/03_map_google_earth.R`): the final BRT predicted on every 3" cell of the map region (2,880 × 4,319 cells for southern California), in `results/fine_<species>/suitability_brt_3s.tif` and `google_earth/<species>_fine_habitat.kml` for Google Earth Pro. Colours are as in the 1 km map; the records shown are the precise ones in the map region.
 
 **Results** (2026-12-25). Records in California within 100 m (or with no stated uncertainty), one per 90 m cell:
 
@@ -292,16 +301,15 @@ The southern California transfer tests rest on 9 and 14 records, so they show th
 
 ## Known limitations
 
-- **Sc8A and Sc8B need edits before they run.** They read two feature files whose names were never filled in (`read.table("...csv")`). They also call `raster::getData()`, which has been removed from `raster`. Use `geodata::gadm()` instead.
-- **Sc4 needs the GLM from Sc3.** It uses the `Bench_log` model that Sc3 fits, so both must run in the same R session. `make temporal` does this.
-- **Sc5 skips the temporal correction by default.** It reads the spatially corrected file. Set `use_temporal_correction <- TRUE` in `config.R` to use the temporally corrected file instead. The paper ran both versions and found little difference: yearly AUCs with and without the temporal correction were within about 0.02 of each other (Capinha et al. 2024, Table 1).
-- **Sc8A and Sc8B don't use `config.R`.** They're specific to one species and region each, and still hard-code their file names.
-- **Sc7's `bag.fraction` is 66, not 0.66.** `gbm.step` expects a proportion; the paper describes "a bag fraction of 66%". `config.R` keeps the original code's value; change `brt$bag.fraction` to `0.66` to match the paper's description.
-- **Sc7 uses one worker process per year.** Each worker loads its own copy of the training data, so memory use grows with `model_cores`; lower it (e.g. `make morels CORES=4`) if the machine runs short.
+- **The regional evaluations (`when/08_*`) need edits before they run.** They read two feature files whose names were never filled in (`read.table("...csv")`). They also call `raster::getData()`, which has been removed from `raster`. Use `geodata::gadm()` instead. They don't use the settings either: they're specific to one species and region each, and still hard-code their file names.
+- **`when/02_remove_temporal_bias.R` needs the GLM from `when/01_benchmark_observation_effort.R`.** It uses the `Bench_log` model that the benchmark script fits, so both must run in the same R session. `make when` does this when `use_temporal_correction` is `TRUE`.
+- **The when module skips the temporal correction by default.** It reads the spatially corrected file. Set `use_temporal_correction <- TRUE` in `config/settings.R` to use the temporally corrected file instead. The paper ran both versions and found little difference: yearly AUCs with and without the temporal correction were within about 0.02 of each other (Capinha et al. 2024, Table 1).
+- **The when model's `bag.fraction` is 66, not 0.66.** `gbm.step` expects a proportion; the paper describes "a bag fraction of 66%". The settings keep the original code's value; change `brt$bag.fraction` to `0.66` to match the paper's description.
+- **The when model uses one worker process per year.** Each worker loads its own copy of the training data, so memory use grows with `model_cores`; lower it (e.g. `make when CORES=4`) if the machine runs short.
 - **The "where" model learns observer behaviour as well as habitat.** Its background is random across the study area, but iNaturalist observations cluster near roads, towns and trails, so tree cover or soil near settlements can stand in for observer access. Background drawn from other fungi observations (target-group background) would correct for this, and is the natural next step. Its AUC is therefore likely optimistic.
-- **Static layers are ~1 km.** Slope and aspect at this scale are smoothed, which matters for montane species such as *M. snyderi*. The fine model (Sc10A–C) uses 90 m layers, for California only.
+- **Static layers are ~1 km.** Slope and aspect at this scale are smoothed, which matters for montane species such as *M. snyderi*. The fine module uses 90 m layers, for California only.
 - **The climate layers are long-term normals** (WorldClim 1970–2000, PRISM 1991–2020): they describe where a species can occur, not a given year. Year-to-year weather is the "when" model's job. `snow_share` is a monthly proxy: a month averaging just above 0 °C can still bring much of its precipitation as snow.
-- **Sc6 needs a lot of memory.** It uses all CPU cores but `cores_reserved` (8; at least one), and terra's temporary files go to R's session temp folder.
+- **AgERA5 feature extraction needs a lot of memory.** It uses all CPU cores but `cores_reserved` (8; at least one), and terra's temporary files go to R's session temp folder.
 
 ## Acknowledgments
 

@@ -1,17 +1,17 @@
-#Script 5B. Download daily point weather from NASA POWER - a light alternative to the AgERA5 rasters used by Script 6
+#when/04_download_power_weather.R: Download daily point weather from NASA POWER - a light alternative to the AgERA5 rasters used by when/05_extract_features_era5
 #Instead of global daily rasters, fetches daily time series only for the grid cells that hold records:
 #one request per 0.5 x 0.625 degree POWER (MERRA-2) cell, cached as data/power/cells/<lat>_<lon>.csv.
 #Cells already downloaded are skipped, so an interrupted run resumes where it stopped.
-#Use Script 6B to extract features from these series.
+#Use when/05_extract_features_power to extract features from these series.
 rm(list = ls())
 #Load libraries
 library(here) #Paths are relative to the project root
-source(here("config.R")) #Species, file names and settings
+source(here("config/settings.R")) #Species, file names and settings
 
 #POWER daily variables standing in for the six AgERA5 folders:
 #T2M = Tmean, T2M_MAX = Tmax, T2M_MIN = Tmin (C); PRECTOTCORR = Precip (mm/day); WS10M = Wind (m/s); SNODP = Snow depth (cm)
 power_vars <- c("T2M", "T2M_MAX", "T2M_MIN", "PRECTOTCORR", "WS10M", "SNODP")
-power_dir <- from_root(power_dir) #from config.R
+power_dir <- from_root(power_dir) #from config/settings.R
 cell_dir <- file.path(power_dir, "cells")
 dir.create(cell_dir, recursive = TRUE, showWarnings = FALSE)
 options(HTTPUserAgent = "sporacle-pipeline (R)")
@@ -25,7 +25,7 @@ power_cell <- function(lat, lon) {
 	}
 cell_file <- function(lat, lon) file.path(cell_dir, sprintf("%.3f_%.3f.csv", lat, lon))
 
-#Load the dataset of observations and temporal pseudo-absences prepared by Script 5
+#Load the dataset of observations and temporal pseudo-absences prepared by when/03_add_random_dates
 event_data <- read.table(from_root(files$prepared), header=TRUE, sep = ",")
 record_dates <- as.Date(sprintf("%d-%02d-%02d", event_data$year, event_data$month, event_data$day))
 

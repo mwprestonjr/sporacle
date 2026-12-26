@@ -1,0 +1,18 @@
+# Species files
+
+One file per species, named by the species' label (letters, digits and underscores), which
+`make <module> SPECIES=<label>` selects and every output file name carries. Each file is read
+after [../settings.R](../settings.R), so besides the settings below it can override any global
+setting for its species (e.g. `where_background <- 20000`).
+
+| Setting | Required | Default | Meaning |
+|---|---|---|---|
+| `scientific_name` | yes | | Scientific name; matched exactly on GBIF, and abbreviated in figure titles |
+| `observations_file` | yes | | Records: columns ID, Species, latitude, longitude, day, month, year (plus `uncertainty_m` from GBIF) |
+| `gbif_download` | no | `FALSE` | `TRUE`: the data module downloads `observations_file` from GBIF if it is missing |
+| `gbif_region` | no | North America | Download region: lon min, lon max, lat min, lat max |
+| `host_trees` | no | none | Candidate host trees, as codes of Little's range maps (see the main README) |
+| `species_modules` | no | `"data"` | The modules `make <module>` runs this species in when `SPECIES` is not given |
+| `fine_map_region` | no | southern California | Region the fine module maps |
+
+To add a species, copy a file, edit it, and run e.g. `make where SPECIES=<label>`.

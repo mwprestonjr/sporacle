@@ -1,10 +1,10 @@
-#Script 8A. C. tubaeformis model evaluation in Denmark
+#when/08_evaluate_ctubaeformis_denmark.R: C. tubaeformis model evaluation in Denmark
 rm(list = ls())
 #Load libraries
 library(here) #Paths are relative to the project root
 
 #Save plots to figures/ when run with Rscript (otherwise R writes Rplots.pdf to the working directory)
-if (!interactive()) { dir.create(here("figures"), showWarnings = FALSE); pdf(here("figures", "Sc8A.pdf")) }
+if (!interactive()) { dir.create(here("figures"), showWarnings = FALSE); pdf(here("figures", "C_tubaeformis_when_evaluation_denmark.pdf")) }
 
 library(maps) #world outline for visual checks (replaces maptools, archived on CRAN)
 library(raster)

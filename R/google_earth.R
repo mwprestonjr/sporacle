@@ -1,4 +1,4 @@
-#Google Earth output for habitat-suitability maps (used by Sc9C and Sc10C)
+#Google Earth output for habitat-suitability maps (used by where/04_map_google_earth and fine/03_map_google_earth)
 #Writes into ge_dir, for Google Earth Pro (Google Earth on the web does not support
 #NetworkLink or ScreenOverlay):
 #  <prefix>_habitat.kml              open this: loads the files below from the same folder

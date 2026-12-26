@@ -1,10 +1,10 @@
-#Script 2. Remove spatial bias by downsampling number of recods in upper outlier regions in terms of number of event records. 
+#data/03_remove_spatial_bias.R: Remove spatial bias by downsampling number of recods in upper outlier regions in terms of number of event records. 
 #Load libraries
 library(here) #Paths are relative to the project root
-source(here("config.R")) #Species, file names and settings
+source(here("config/settings.R")) #Species, file names and settings
 
 #Save plots to figures/ when run with Rscript (otherwise R writes Rplots.pdf to the working directory)
-if (!interactive()) { dir.create(here("figures"), showWarnings = FALSE); pdf(figure_file("Sc2"), width = 11, height = 7) }
+if (!interactive()) { dir.create(here("figures"), showWarnings = FALSE); pdf(figure_file("data_spatial_bias"), width = 11, height = 7) }
 
 library(raster) 
 library(maps) #world outline for visual checks (replaces maptools, archived on CRAN)

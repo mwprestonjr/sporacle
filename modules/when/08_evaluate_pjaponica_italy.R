@@ -1,10 +1,10 @@
-#Script 8B. P. japonica model evaluation in Italy
+#when/08_evaluate_pjaponica_italy.R: P. japonica model evaluation in Italy
 rm(list = ls())
 #Load libraries
 library(here) #Paths are relative to the project root
 
 #Save plots to figures/ when run with Rscript (otherwise R writes Rplots.pdf to the working directory)
-if (!interactive()) { dir.create(here("figures"), showWarnings = FALSE); pdf(here("figures", "Sc8B.pdf")) }
+if (!interactive()) { dir.create(here("figures"), showWarnings = FALSE); pdf(here("figures", "P_japonica_when_evaluation_italy.pdf")) }
 
 library(maps) #world outline for visual checks (replaces maptools, archived on CRAN)
 library(raster)

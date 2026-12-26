@@ -1,17 +1,16 @@
-#Script 0 (extension). Download observation records of a species from GBIF
-#Writes observations_file (config.R) in the format Sc1 expects:
+#data/01_download_gbif.R: Download observation records of a species from GBIF
+#Writes observations_file (config/settings.R) in the format data/02_remove_duplicates expects:
 #ID, Species, latitude, longitude, day, month, year, plus uncertainty_m (stated coordinate
-#uncertainty in metres, NA if unstated), which Sc9 uses to keep only precise locations
-#Used for the species listed in gbif_species (config.R); the bundled species need no download.
+#uncertainty in metres, NA if unstated), which where/02_train_model uses to keep only precise locations
+#Used for species whose file in config/species/ sets gbif_download <- TRUE; the bundled species need no download.
 rm(list = ls())
 
 #Load libraries
 library(here) #Paths are relative to the project root
-source(here("config.R")) #Species, file names and settings
+source(here("config/settings.R")) #Species, file names and settings
 library(jsonlite)
 
-if (!species %in% names(gbif_species)) stop(sprintf("config.R: species %s is not in gbif_species, so there is nothing to download", species))
-scientific_name <- gbif_species[[species]]
+if (!gbif_download) stop(sprintf("config/species/%s.R does not set gbif_download <- TRUE, so there is nothing to download", species))
 
 api <- "https://api.gbif.org/v1"
 
@@ -33,9 +32,9 @@ if (is.null(match$usageKey) || match$matchType != "EXACT") stop(sprintf("GBIF ha
 taxon_key <- if (!is.null(match$acceptedUsageKey)) match$acceptedUsageKey else match$usageKey
 cat(sprintf("%s: GBIF taxon key %s (%s)\n", scientific_name, taxon_key, match$status))
 
-#Records with coordinates in gbif_regions, a full date in gbif_years and no geospatial issues.
+#Records with coordinates in gbif_region, a full date in gbif_years and no geospatial issues.
 #The search API pages 300 records at a time, up to 100,000 records.
-region <- gbif_regions[[species]]
+region <- gbif_region
 query <- sprintf("%s/occurrence/search?taxonKey=%s&hasCoordinate=true&hasGeospatialIssue=false&occurrenceStatus=PRESENT&year=%d,%d&basisOfRecord=HUMAN_OBSERVATION&basisOfRecord=PRESERVED_SPECIMEN&basisOfRecord=OBSERVATION&limit=300",
 	api, taxon_key, gbif_years[1], gbif_years[2])
 if (!is.null(region)) query <- sprintf("%s&decimalLongitude=%g,%g&decimalLatitude=%g,%g", query, region[1], region[2], region[3], region[4])
@@ -59,7 +58,7 @@ n_all <- NROW(records)
 
 #Keep records with a full date and coordinates precise enough for the weather data. Many morel records
 #on iNaturalist have obscured locations (uncertainty ~30 km): usable with ~55 km weather cells,
-#not with the ~1 km static layers, so Sc9 applies the stricter where_max_uncertainty_m.
+#not with the ~1 km static layers, so where/02_train_model applies the stricter where_max_uncertainty_m.
 records <- records[!is.na(records$day) & !is.na(records$month) & !is.na(records$year), ]
 n_dated <- NROW(records)
 precise <- is.na(records$coordinateUncertaintyInMeters) | records$coordinateUncertaintyInMeters <= gbif_max_uncertainty_m
@@ -67,7 +66,7 @@ records <- records[precise, ]
 cat(sprintf("%d records; %d with a full date; %d with coordinate uncertainty <= %g m (or unstated)\n",
 	n_all, n_dated, NROW(records), gbif_max_uncertainty_m))
 
-#Format for Sc1
+#Format for data/02_remove_duplicates
 observations <- data.frame(
 	ID = paste0("GBIF", records$key),
 	Species = scientific_name,

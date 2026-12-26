@@ -1,6 +1,6 @@
-#Script 10A (extension). Static covariate layers at ~90 m (3 arc-seconds) for a training region
-#The same covariates as Sc5C, from finer sources, for the fine-resolution "where" model (Sc10B)
-#and its map (Sc10C). Region and settings: fine_* in config.R. Downloads are cached in fine_dir.
+#fine/01_build_layers.R: Static covariate layers at ~90 m (3 arc-seconds) for a training region
+#The same covariates as where/01_build_layers, from finer sources, for the fine-resolution "where" model (fine/02_train_model)
+#and its map (fine/03_map_google_earth). Region and settings: fine_* in config/settings.R. Downloads are cached in fine_dir.
 #
 #Sources:
 #  Topography: Copernicus DEM GLO-90 (3 arc-seconds; ESA, (c) DLR e.V. 2010-2014 and (c) Airbus 2014-2018,
@@ -12,15 +12,15 @@
 #              G02158), averaged over snodas_years
 #  Trees:      canopy cover now = Hansen et al. Global Forest Change tree cover in 2000 (30 m), set to 0
 #              where tree cover was lost since (fire, logging), averaged to 90 m; host-tree ranges from
-#              Little's atlas, as in Sc5C
+#              Little's atlas, as in where/01_build_layers
 #  Land:       SoilGrids' land mask (no soil value = water)
 rm(list = ls())
 
 #Load libraries
 library(here) #Paths are relative to the project root
-source(here("config.R")) #Species, file names and settings
+source(here("config/settings.R")) #Species, file names and settings
 library(terra)
-source(here("scripts", "static_helpers.R")) #fetch(), climate layers
+source(here("R/layers.R")) #fetch(), climate layers
 
 terraOptions(memfrac = terra_memfrac, tempdir = tempdir(), progress = 0, todisk = TRUE)
 out_file <- from_root(files$fine_layers)
@@ -28,7 +28,7 @@ cache_dir <- from_root(fine_dir)
 for (d in file.path(cache_dir, c("dem", "hansen", "prism", "snodas"))) dir.create(d, recursive = TRUE, showWarnings = FALSE)
 little_dir <- from_root(file.path(static_dir, "little"))
 dir.create(little_dir, recursive = TRUE, showWarnings = FALSE)
-hosts <- host_trees[[species]]
+hosts <- host_trees
 layer_names <- static_layer_names(hosts, snowpack = TRUE)
 
 #Grid: 3 arc-seconds, aligned with the Copernicus DEM (cell edges half a cell off whole degrees)
@@ -71,7 +71,7 @@ topography[["eastness"]] <- ifel(topography[["slope"]] == 0, 0, topography[["eas
 
 ##### SOIL #####
 #SoilGrids units: pH x 10, soc dg/kg, nitrogen cg/kg, clay and sand g/kg; converted to pH, g/kg, g/kg, %, %
-#as in the 30" layers of Sc5C
+#as in the 30" layers of where/01_build_layers
 soil_scale <- c(phh2o = 10, soc = 10, nitrogen = 100, clay = 10, sand = 10)
 soil <- rast(lapply(soil_variables, function(v) {
 	cat("Soil:", v, "\n")
@@ -111,10 +111,10 @@ hansen_tiles <- function(layer) unlist(lapply(tops, function(t) lapply(lefts, fu
 cover_2000 <- crop(vrt(hansen_tiles("treecover2000")), region + 0.01)
 loss_year <- crop(vrt(hansen_tiles("lossyear")), region + 0.01)
 cover_now <- lapp(c(cover_2000, loss_year), function(cover, loss) cover * (loss == 0), wopt = list(datatype = "INT1U"))
-tree_cover <- resample(cover_now, template, method = "average") / 100 #fraction of the cell, as in Sc5C
+tree_cover <- resample(cover_now, template, method = "average") / 100 #fraction of the cell, as in where/01_build_layers
 names(tree_cover) <- "tree_cover"
 
-#Host-tree ranges (Little's atlas), as in Sc5C
+#Host-tree ranges (Little's atlas), as in where/01_build_layers
 host_layers <- list()
 for (code in hosts) {
 	cat("Host-tree range:", code, "\n")
@@ -137,12 +137,12 @@ if (length(hosts) > 0) {
 ##### SAVE #####
 cat("Writing", files$fine_layers, "\n")
 fine_layers <- mask(c(topography, soil, climate, snowpack, trees), soil[[1]]) #water: no soil value
-if (!identical(names(fine_layers), layer_names)) stop("Layer names ", paste(names(fine_layers), collapse = " "), " differ from config.R: ", paste(layer_names, collapse = " "))
+if (!identical(names(fine_layers), layer_names)) stop("Layer names ", paste(names(fine_layers), collapse = " "), " differ from config/settings.R: ", paste(layer_names, collapse = " "))
 writeRaster(fine_layers, paste0(out_file, ".part.tif"), overwrite = TRUE, datatype = "FLT4S", gdal = c("COMPRESS=DEFLATE", "PREDICTOR=3", "BIGTIFF=YES"))
 invisible(file.rename(paste0(out_file, ".part.tif"), out_file))
 writeLines(settings, settings_file)
 
 #Figure: the layers, for checking
-pdf(figure_file("Sc10A"), width = 11, height = 8.5)
+pdf(figure_file("fine_layers"), width = 11, height = 8.5)
 plot(fine_layers, maxnl = nlyr(fine_layers), maxcell = 2e5)
 invisible(dev.off())

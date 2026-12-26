@@ -1,10 +1,10 @@
-#Script 1. Exclude duplicate event records in both space (grid cell) and day of recording
+#data/02_remove_duplicates.R: Exclude duplicate event records in both space (grid cell) and day of recording
 #Load libraries
 library(here) #Paths are relative to the project root
-source(here("config.R")) #Species, file names and settings
+source(here("config/settings.R")) #Species, file names and settings
 
 #Save plots to figures/ when run with Rscript (otherwise R writes Rplots.pdf to the working directory)
-if (!interactive()) { dir.create(here("figures"), showWarnings = FALSE); pdf(figure_file("Sc1"), width = 11, height = 7) }
+if (!interactive()) { dir.create(here("figures"), showWarnings = FALSE); pdf(figure_file("data_duplicates"), width = 11, height = 7) }
 
 library(raster) 
 library(maps) #world outline for visual checks (replaces maptools, archived on CRAN)

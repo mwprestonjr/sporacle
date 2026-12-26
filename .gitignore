@@ -8,10 +8,10 @@ Rplots.pdf
 # AgERA5 weather rasters (large, downloaded separately)
 data/era5/
 
-# NASA POWER point weather cache (downloaded by make weather)
+# NASA POWER point weather cache (downloaded by the when module)
 data/power/
 
-# Extension downloads: GBIF records (make observations) and static layers (make static)
+# Extension downloads: GBIF records (data module) and static layers (where and fine modules)
 data/gbif/
 data/static/
 

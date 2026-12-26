@@ -1,12 +1,12 @@
-#Script 6B. Extract features (predictors) for each data point from NASA POWER point weather (downloaded by Script 5B)
-#Same 67 features, names and day windows as Script 6, computed from daily time series instead of raster stacks.
-#Window indices are copied from Script 6: for a record on day d, a stack of n days holds days d-n+1 ... d (layer n = record day).
+#when/05_extract_features_power.R: Extract features (predictors) for each data point from NASA POWER point weather (downloaded by when/04_download_power_weather)
+#Same 67 features, names and day windows as when/05_extract_features_era5, computed from daily time series instead of raster stacks.
+#Window indices are copied from when/05_extract_features_era5: for a record on day d, a stack of n days holds days d-n+1 ... d (layer n = record day).
 rm(list = ls())
 #Load libraries
 library(here) #Paths are relative to the project root
-source(here("config.R")) #Species, file names and settings
+source(here("config/settings.R")) #Species, file names and settings
 
-power_dir <- from_root(power_dir) #from config.R
+power_dir <- from_root(power_dir) #from config/settings.R
 
 #Load dataset of observations and temporal pseudo-absences to use for feature extraction
 event_data <- read.table(from_root(files$prepared), header=TRUE, sep = ",")
@@ -14,11 +14,11 @@ event_data <- read.table(from_root(files$prepared), header=TRUE, sep = ",")
 #Define name of file that stores results
 file_to_save <- from_root(files$features)
 
-#Sort by date, as in Script 6
+#Sort by date, as in when/05_extract_features_era5
 event_data$dates <- as.Date(sprintf("%d-%02d-%02d", event_data$year, event_data$month, event_data$day))
 event_data <- event_data[order(event_data$dates), ]
 
-#General functions (as in Script 6)
+#General functions (as in when/05_extract_features_era5)
 #Julian day
 Jday <- function(DATE) {
 	WS <- as.Date("2012-01-01", format = "%Y-%m-%d")
@@ -34,7 +34,7 @@ round_df <- function(x, digits) {
 	x
 	}
 
-#Centre of the POWER grid cell containing each point (same as Script 5B)
+#Centre of the POWER grid cell containing each point (same as when/04_download_power_weather)
 power_cell <- function(lat, lon) {
 	cell_lat <- floor(lat / 0.5 + 0.5) * 0.5
 	cell_lon <- floor((lon + 180) / 0.625 + 0.5) * 0.625 - 180
@@ -91,7 +91,7 @@ record_features <- function(w, d, J) {
 	c(met, pre, other)
 }
 
-#Load the cached weather for each cell. Temperatures are converted to Kelvin to match the AgERA5 units Script 6 expects
+#Load the cached weather for each cell. Temperatures are converted to Kelvin to match the AgERA5 units when/05_extract_features_era5 expects
 cells <- power_cell(event_data$latitude, event_data$longitude)
 event_data$cell_key <- sprintf("%.3f_%.3f", cells$cell_lat, cells$cell_lon)
 
@@ -99,7 +99,7 @@ features <- vector("list", NROW(event_data))
 cell_keys <- unique(event_data$cell_key)
 for (k in seq_along(cell_keys)) {
 	f <- file.path(power_dir, "cells", paste0(cell_keys[k], ".csv"))
-	if (!file.exists(f)) stop("No weather for cell ", cell_keys[k], " - run Script 5B first")
+	if (!file.exists(f)) stop("No weather for cell ", cell_keys[k], " - run when/04_download_power_weather first")
 	raw <- read.csv(f)
 	w <- list(dates = as.Date(raw$date), tmean = raw$T2M + 273.15, tmax = raw$T2M_MAX + 273.15, tmin = raw$T2M_MIN + 273.15,
 		precip = raw$PRECTOTCORR, wind = raw$WS10M, snow = raw$SNODP)

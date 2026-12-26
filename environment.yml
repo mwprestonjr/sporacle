@@ -18,7 +18,7 @@ dependencies:
   - r-caret
   - r-proc
   - r-maps          # world outline in visual-check plots
-  - r-jsonlite      # GBIF API (Sc0)
+  - r-jsonlite      # GBIF API (modules/data/01_download_gbif.R)
   # Not listed here: raster, terra and dismo (conda-forge's Windows builds stop
   # at R 4.1) and phenesse (not on conda-forge). They are installed from CRAN by
   # `make install`; see cran-packages.txt.

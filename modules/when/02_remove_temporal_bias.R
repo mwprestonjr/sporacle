@@ -1,13 +1,13 @@
-#Script 4. Remove temporal bias by inverse sampling of observation effort from benchmark taxa
+#when/02_remove_temporal_bias.R: Remove temporal bias by inverse sampling of observation effort from benchmark taxa
 #Load libraries
 library(here) #Paths are relative to the project root
-source(here("config.R")) #Species, file names and settings
+source(here("config/settings.R")) #Species, file names and settings
 library(raster) 
 library(maps) #world outline for visual checks (replaces maptools, archived on CRAN)
 library(lubridate)
 
 #Folder with daily ERA5 weather rasters (subfolders Tmean, Tmin, Tmax, Precip, Wind, Snow)
-era5_dir <- from_root(era5_dir) #from config.R
+era5_dir <- from_root(era5_dir) #from config/settings.R
 
 #Set random seed
 set.seed(seed) 
