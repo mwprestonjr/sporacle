@@ -5,8 +5,10 @@
 #Sources:
 #  Topography: Copernicus DEM GLO-90 (3 arc-seconds; ESA, (c) DLR e.V. 2010-2014 and (c) Airbus 2014-2018,
 #              provided under COPERNICUS by the European Union and ESA), 1 x 1 degree tiles from its public
-#              AWS bucket; slope, aspect, TPI and TRI derived here. The 90 m grid is the DEM's own grid.
-#  Soil:       SoilGrids 2.0 (ISRIC) at its native 250 m, read remotely and resampled (bilinear)
+#              AWS bucket; slope, aspect, TPI, TRI and topographic wetness (TWI) derived here. The 90 m grid
+#              is the DEM's own grid. TWI's catchments end at the edge of fine_train_region.
+#  Soil:       SoilGrids 2.0 (ISRIC) at its native 250 m, read remotely and resampled (bilinear); water
+#              content (field capacity, wilting point) exists only aggregated to 1 km, resampled the same way
 #  Climate:    PRISM 1991-2020 monthly normals at 800 m (PRISM Climate Group, Oregon State University),
 #              resampled (bilinear); April 1 snow water equivalent from SNODAS (NOAA NOHRSC, NSIDC
 #              G02158), averaged over snodas_years
@@ -64,8 +66,9 @@ elevation <- resample(vrt(dem_files), template, method = "bilinear") #the grids 
 names(elevation) <- "elevation"
 terrain_layers <- terrain(elevation, v = c("slope", "aspect", "TPI", "TRI"), unit = "degrees")
 aspect <- terrain_layers[["aspect"]] * pi / 180
-topography <- c(elevation, terrain_layers[["slope"]], cos(aspect), sin(aspect), terrain_layers[["TPI"]], terrain_layers[["TRI"]])
-names(topography) <- c("elevation", "slope", "northness", "eastness", "tpi", "tri")
+topography <- c(elevation, terrain_layers[["slope"]], cos(aspect), sin(aspect), terrain_layers[["TPI"]], terrain_layers[["TRI"]],
+	topographic_wetness(elevation)) #R/layers.R
+names(topography) <- c("elevation", "slope", "northness", "eastness", "tpi", "tri", "twi")
 topography[["northness"]] <- ifel(topography[["slope"]] == 0, 0, topography[["northness"]])
 topography[["eastness"]] <- ifel(topography[["slope"]] == 0, 0, topography[["eastness"]])
 
@@ -88,6 +91,9 @@ soil <- rast(lapply(soil_variables, function(v) {
 	}
 	stop("Could not read SoilGrids ", v)
 }))
+cat("Soil: water content
+")
+soil <- c(soil, soil_water(template)) #field capacity and available water, from 1 km (R/layers.R)
 
 ##### CLIMATE #####
 cat("Climate: PRISM 1991-2020 normals\n")

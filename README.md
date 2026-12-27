@@ -214,8 +214,8 @@ The paper's design compares each observation with random dates at the same place
 
 | Type | Layers | Source |
 |---|---|---|
-| Topography | `elevation` (m), `slope` (°), `northness` and `eastness` (cosine and sine of aspect), `tpi` (topographic position), `tri` (ruggedness) | WorldClim 2.1 elevation, from SRTM; derived with `terra::terrain` |
-| Soil | `soil_phh2o` (pH), `soil_soc` (organic carbon), `soil_nitrogen`, `soil_clay`, `soil_sand` at 5–15 cm (`soil_variables`, `soil_depth`) | SoilGrids 2.0 (ISRIC), aggregated to 30" by the geodata project |
+| Topography | `elevation` (m), `slope` (°), `northness` and `eastness` (cosine and sine of aspect), `tpi` (topographic position), `tri` (ruggedness), `twi` (topographic wetness index, ln(upslope area per unit contour width / tan slope): high in valley floors and hollows, low on ridges and steep slopes) | WorldClim 2.1 elevation, from SRTM; derived with `terra::terrain`; for `twi`, depressions are filled first (Priority-Flood, `R/priority_flood.c`, compiled on first use) and flow accumulated with `terra::flowAccumulation` |
+| Soil | `soil_phh2o` (pH), `soil_soc` (organic carbon), `soil_nitrogen`, `soil_clay`, `soil_sand` at 5–15 cm (`soil_variables`, `soil_depth`); `soil_fc` (water content at field capacity, volume %) and `soil_awc` (available water: field capacity minus wilting point). The wilting point alone is mostly texture (r ≈ 0.8 with clay and sand), so it is not a layer of its own | SoilGrids 2.0 (ISRIC), aggregated to 30" by the geodata project; water content aggregated to 1 km by ISRIC |
 | Climate | `tmean_annual` (°C), `precip_winter` (December–February, mm), `precip_spring` (March–May, mm), `snow_share` (share of the year's precipitation falling in months with mean temperature ≤ 0 °C, `snow_threshold_c`: rain vs snow) (`climate_layers`) | WorldClim 2.1 monthly normals, 1970–2000, from the geodata project's 30° tiles (cached in `data/static/worldclim/`) |
 | Trees | `tree_cover` (fraction); `host_<code>`, 1 inside the mapped range of each candidate host tree; `host_n`, the number of hosts whose range covers the cell | ESA WorldCover 2020 via geodata; Little's *Atlas of United States Trees* range maps (USGS, public domain; [GitHub copy](https://github.com/wpetry/USTreeAtlas)) |
 
@@ -278,7 +278,7 @@ Southern California has too few precise records to train a model on its own (9 p
 | Type | Layers | Source |
 |---|---|---|
 | Topography | as at 1 km | Copernicus GLO-90 DEM (AWS open data) |
-| Soil | as at 1 km | SoilGrids 2.0 at 250 m, read from ISRIC's native files and projected to the grid |
+| Soil | as at 1 km | SoilGrids 2.0 at 250 m, read from ISRIC's native files and projected to the grid; water content only exists at 1 km, so `soil_fc` and `soil_awc` are smooth at this scale |
 | Climate | as at 1 km, plus `snowpack_apr1`: mean April 1 snow water equivalent (mm), 2004–2024 (`snodas_years`) | PRISM 1991–2020 monthly normals at 800 m; NOAA SNODAS (NSIDC G02158) |
 | Trees | `tree_cover`: canopy cover in 2000 with pixels lost since then set to 0, averaged from 30 m; host ranges as at 1 km | Hansen Global Forest Change v1.12; Little's range maps |
 
@@ -308,6 +308,8 @@ The southern California transfer tests rest on 9 and 14 records, so they show th
 - **The when model uses one worker process per year.** Each worker loads its own copy of the training data, so memory use grows with `model_cores`; lower it (e.g. `make when CORES=4`) if the machine runs short.
 - **The "where" model learns observer behaviour as well as habitat.** Its background is random across the study area, but iNaturalist observations cluster near roads, towns and trails, so tree cover or soil near settlements can stand in for observer access. Background drawn from other fungi observations (target-group background) would correct for this, and is the natural next step. Its AUC is therefore likely optimistic.
 - **Static layers are ~1 km.** Slope and aspect at this scale are smoothed, which matters for montane species such as *M. snyderi*. The fine module uses 90 m layers, for California only.
+- **The wetness index's catchments end at the edge of the layers.** Rivers that enter from outside the study area (or, at 90 m, from outside California) get too low a value. Closed basins (the Great Basin, Death Valley) are filled to their spill point, so they drain across the filled flat in straight lines; their values are high everywhere, as on any valley floor.
+- **The models in `results/` predate `twi`, `soil_fc` and `soil_awc`.** The next `make where` or `make fine` rebuilds the layers and retrains; the results tables above are from the earlier layer set.
 - **The climate layers are long-term normals** (WorldClim 1970–2000, PRISM 1991–2020): they describe where a species can occur, not a given year. Year-to-year weather is the "when" model's job. `snow_share` is a monthly proxy: a month averaging just above 0 °C can still bring much of its precipitation as snow.
 - **AgERA5 feature extraction needs a lot of memory.** It uses all CPU cores but `cores_reserved` (8; at least one), and terra's temporary files go to R's session temp folder.
 

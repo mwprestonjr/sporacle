@@ -118,7 +118,7 @@ $(WHEN_DONE): $(MODEL_INPUT) $(CONFIG)
 	"$(RSCRIPT)" modules/when/07_train_models.R
 
 ## where --------------------------------------------------------------------------
-$(STATIC_LAYERS): $(DEDUP) $(CONFIG) R/layers.R
+$(STATIC_LAYERS): $(DEDUP) $(CONFIG) R/layers.R R/priority_flood.c
 	"$(RSCRIPT)" modules/where/01_build_layers.R
 $(WHERE_DONE): $(SPATIAL) $(STATIC_LAYERS) $(CONFIG)
 	"$(RSCRIPT)" modules/where/02_train_model.R
@@ -128,7 +128,7 @@ $(WHERE_MAP): $(WHERE_DONE)
 	"$(RSCRIPT)" modules/where/04_map_google_earth.R
 
 ## fine ---------------------------------------------------------------------------
-$(FINE_LAYERS): $(CONFIG) R/layers.R
+$(FINE_LAYERS): $(CONFIG) R/layers.R R/priority_flood.c
 	"$(RSCRIPT)" modules/fine/01_build_layers.R
 $(FINE_DONE): $(FINE_LAYERS) $(OBSERVATIONS) $(CONFIG)
 	"$(RSCRIPT)" modules/fine/02_train_model.R

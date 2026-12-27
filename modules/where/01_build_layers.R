@@ -4,8 +4,10 @@
 #and where/02_train_model samples background points from it and maps predictions ("where" model).
 #
 #Sources (read remotely: only the study area is transferred, not the global files):
-#  Topography: WorldClim 2.1 elevation, 30 arc-seconds (from SRTM); slope, aspect, TPI and TRI derived here
-#  Soil:       SoilGrids 2.0 (ISRIC), aggregated to 30 arc-seconds by the geodata project
+#  Topography: WorldClim 2.1 elevation, 30 arc-seconds (from SRTM); slope, aspect, TPI, TRI and topographic
+#              wetness (TWI; catchments end at the edge of the study area) derived here
+#  Soil:       SoilGrids 2.0 (ISRIC), aggregated to 30 arc-seconds by the geodata project; water content
+#              (field capacity, wilting point) aggregated to 1 km by ISRIC, read remotely and resampled
 #  Climate:    WorldClim 2.1 monthly normals (1970-2000), 30 arc-seconds, from the geodata project's
 #              30-degree tiles (downloaded to static_dir/worldclim); climate_layers derived here
 #  Trees:      ESA WorldCover 2020 tree-cover fraction, aggregated to 30 arc-seconds by the geodata project;
@@ -74,8 +76,9 @@ topography <- c(elevation,
 	setNames(cos(aspect), "northness"), #1 = north-facing, -1 = south-facing
 	setNames(sin(aspect), "eastness"),  #1 = east-facing, -1 = west-facing
 	terrain_layers[["TPI"]],            #topographic position: + ridge, - valley
-	terrain_layers[["TRI"]])            #terrain ruggedness
-names(topography) <- c("elevation", "slope", "northness", "eastness", "tpi", "tri")
+	terrain_layers[["TRI"]],            #terrain ruggedness
+	topographic_wetness(elevation))     #wetness: + valley floors and hollows, - ridges and steep slopes
+names(topography) <- c("elevation", "slope", "northness", "eastness", "tpi", "tri", "twi")
 #Flat cells have no aspect: treat them as facing no direction
 topography[["northness"]] <- ifel(topography[["slope"]] == 0, 0, topography[["northness"]])
 topography[["eastness"]] <- ifel(topography[["slope"]] == 0, 0, topography[["eastness"]])
@@ -85,6 +88,7 @@ cat("Soil\n")
 soil <- rast(lapply(soil_variables, function(v)
 	read_remote(sprintf("/vsicurl/%s/geodata/soil/soilgrids/%s_%s_mean_30s.tif", geodata_url, v, soil_depth),
 		paste0("soil_", v))))
+soil <- c(soil, soil_water(elevation)) #field capacity and available water (R/layers.R)
 
 ##### CLIMATE #####
 cat("Climate: WorldClim 2.1 monthly normals\n")

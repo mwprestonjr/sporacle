@@ -17,8 +17,9 @@ best_trees <- brt_model$gbm.call$best.trees
 
 #Units of the static layers (where/01_build_layers)
 units <- c(elevation = "m", slope = "degrees", northness = "1 = north-facing", eastness = "1 = east-facing",
-	tpi = "m; negative = valley or lower slope", tri = "m", soil_phh2o = "pH", soil_soc = "g/kg", soil_nitrogen = "g/kg",
-	soil_clay = "%", soil_sand = "%", tree_cover = "fraction of cell", host_n = "number of host ranges")
+	tpi = "m; negative = valley or lower slope", tri = "m", twi = "higher = wetter", soil_phh2o = "pH", soil_soc = "g/kg", soil_nitrogen = "g/kg",
+	soil_clay = "%", soil_sand = "%", soil_fc = "volume % at field capacity",
+	soil_awc = "volume %, field capacity - wilting point", tree_cover = "fraction of cell", host_n = "number of host ranges")
 axis_label <- function(v) if (v %in% names(units)) sprintf("%s (%s)", v, units[[v]]) else if (startsWith(v, "host_")) paste(v, "(0 = outside range, 1 = inside)") else v
 
 influence <- summary(brt_model, plotit = FALSE)

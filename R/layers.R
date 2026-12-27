@@ -100,6 +100,63 @@ snodas_april1 <- function(years, cache_dir) {
 	setNames(mean(swe, na.rm = TRUE), "snowpack_apr1")
 }
 
+#Soil water at soil_depth (SoilGrids 2.0, aggregated to 1 km by ISRIC: there is no 250 m version), projected
+#onto template (bilinear) in volume %: field capacity (33 kPa, wv0033) as soil_fc and the water plants can
+#use, field capacity minus wilting point (1500 kPa, wv1500), as soil_awc. The wilting point alone is mostly
+#texture (r = 0.81 with clay and -0.84 with sand in California), so it is not a layer of its own.
+soil_water <- function(template, depth = soil_depth) {
+	read_water <- function(v) {
+		url <- sprintf("/vsicurl/https://files.isric.org/soilgrids/latest/data_aggregated/1000m/%s/%s_%s_mean_1000.tif", v, v, depth)
+		for (attempt in 1:5) {
+			r <- tryCatch({
+				s <- rast(url)
+				outline <- densify(as.polygons(ext(template), crs = crs(template)), 10000) #follow the curved edges
+				project(crop(s, ext(project(outline, crs(s))) + 2000), template, method = "bilinear") / 10 #per mille to %
+			}, error = function(e) e)
+			if (!inherits(r, "error")) return(r)
+			message(sprintf("  reading %s failed (%s), retry %d of 5", v, conditionMessage(r), attempt))
+			Sys.sleep(2^attempt)
+		}
+		stop("Could not read SoilGrids ", v)
+	}
+	field_capacity <- read_water("wv0033")
+	setNames(c(field_capacity, field_capacity - read_water("wv1500")), c("soil_fc", "soil_awc"))
+}
+
+#Flow routines in R/priority_flood.c, compiled on first use (R CMD SHLIB, with the conda environment's compiler)
+load_flow_routines <- function() {
+	if (is.loaded("priority_flood")) return(invisible())
+	build_dir <- file.path(tempdir(), "priority_flood")
+	dir.create(build_dir, showWarnings = FALSE)
+	file.copy(here::here("R/priority_flood.c"), build_dir, overwrite = TRUE)
+	status <- withr::with_dir(build_dir, tools::Rcmd(c("SHLIB", "priority_flood.c"), stdout = FALSE))
+	dll <- file.path(build_dir, paste0("priority_flood", .Platform$dynlib.ext))
+	if (status != 0 || !file.exists(dll)) stop("Could not compile R/priority_flood.c: is the conda environment's compiler on the PATH?")
+	dyn.load(dll)
+}
+
+#Topographic wetness index, ln(a / tan(b)) (Beven & Kirkby 1979): a is the area draining through the cell
+#per metre of contour width (m), b the local slope, at least 0.001 (tan) so flat cells stay finite. High =
+#wet: large catchment, gentle slope (valley floors, hollows); low = dry: ridges and steep slopes.
+#Depressions are filled first (Priority-Flood+epsilon: each filled cell is raised epsilon m above the cell
+#it drains to, so flats drain too), so water drains from every cell to an outlet: a cell on the raster edge
+#or next to a missing cell (sea). Each cell then drains to its steepest neighbour (D8). Catchments that
+#extend beyond the raster are cut at its edge, so rivers that enter from outside get too low a value.
+#Filling and routing run in C (R/priority_flood.c) to fit the ~140 million cells of the 90 m grid in memory.
+topographic_wetness <- function(elevation, epsilon = 1e-3) {
+	load_flow_routines()
+	#Cell width and height (m) by row, for the flow distances: on a lon/lat grid the width shrinks with latitude
+	cell_area <- values(cellSize(rast(ext(elevation), nrows = nrow(elevation), ncols = 1, crs = crs(elevation)), unit = "m"), mat = FALSE) / ncol(elevation) #area of a cell in each row
+	dx <- if (is.lonlat(elevation)) res(elevation)[1] * pi / 180 * 6371008.8 * cos(yFromRow(elevation, 1:nrow(elevation)) * pi / 180) else rep(res(elevation)[1], nrow(elevation))
+	dy <- cell_area / dx
+	upslope_area <- .Call("priority_flood", values(elevation, mat = FALSE), nrow(elevation), ncol(elevation), epsilon) #filled elevations
+	upslope_area <- .Call("d8_upslope_area", upslope_area, nrow(elevation), ncol(elevation), dx, dy)
+	upslope_area <- setValues(rast(elevation), upslope_area)
+	gc()
+	tan_slope <- clamp(tan(terrain(elevation, "slope", unit = "radians")), lower = 0.001, values = TRUE)
+	setNames(log(upslope_area / sqrt(cellSize(elevation, unit = "m")) / tan_slope), "twi")
+}
+
 #Correlation filter of the where models (where/02_train_model, fine/02_train_model): drops constant columns, then any predictor that
 #correlates above cutoff with one in keep, then caret::findCorrelation on the rest. Predictors in keep
 #stay even when they correlate with each other. Returns the names of the predictors kept.

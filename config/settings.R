@@ -68,7 +68,7 @@ where_keep_predictors <- c("precip_winter", "precip_spring")
 snodas_years <- 2004:2024
 # Names of the static layers, in file order (where/01_build_layers.R and fine/01_build_layers.R write them)
 static_layer_names <- function(hosts = host_trees, snowpack = FALSE) c(
-  "elevation", "slope", "northness", "eastness", "tpi", "tri", paste0("soil_", soil_variables),
+  "elevation", "slope", "northness", "eastness", "tpi", "tri", "twi", paste0("soil_", soil_variables), "soil_fc", "soil_awc",
   climate_layers, if (snowpack) "snowpack_apr1",
   "tree_cover", if (length(hosts) > 0) c("host_n", paste0("host_", hosts)))
 # Add the static covariates to the "when" model. Same place, different dates, so they act
