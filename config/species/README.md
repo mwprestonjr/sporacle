@@ -11,6 +11,7 @@ setting for its species (e.g. `where_background <- 20000`).
 | `observations_file` | yes | | Records: columns ID, Species, latitude, longitude, day, month, year (plus `uncertainty_m` from GBIF) |
 | `gbif_download` | no | `FALSE` | `TRUE`: the data module downloads `observations_file` from GBIF if it is missing |
 | `gbif_region` | no | North America | Download region: lon min, lon max, lat min, lat max |
+| `gbif_country` | no | any | Only records from these countries (ISO 3166 codes, e.g. `"US"`) |
 | `host_trees` | no | none | Candidate host trees, as codes of Little's range maps (see the main README) |
 | `species_modules` | no | `"data"` | The modules `make <module>` runs this species in when `SPECIES` is not given |
 | `fine_map_region` | no | southern California | Region the fine module maps |

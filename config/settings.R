@@ -14,6 +14,7 @@ species <- Sys.getenv("SPORACLE_SPECIES", "C_tubaeformis")
 gbif_download <- FALSE               # download the records from GBIF (data module, 01_download_gbif.R)
 gbif_region <- c(-170, -50, 15, 75)  # lon min, lon max, lat min, lat max: North America, which
                                      # Little's host-tree maps cover
+gbif_country <- character(0)         # if set, only records from these countries (ISO 3166 codes, e.g. "US")
 host_trees <- character(0)           # candidate host trees: codes of Little's range maps (see README)
 species_modules <- c("data")         # modules `make <module>` runs this species in when SPECIES is not given
 riparian_layers <- FALSE             # add the riparian layers (streams, soil flooding, flood zones) to the where models

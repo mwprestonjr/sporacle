@@ -37,6 +37,7 @@ cat(sprintf("%s: GBIF taxon key %s (%s)\n", scientific_name, taxon_key, match$st
 region <- gbif_region
 query <- sprintf("%s/occurrence/search?taxonKey=%s&hasCoordinate=true&hasGeospatialIssue=false&occurrenceStatus=PRESENT&year=%d,%d&basisOfRecord=HUMAN_OBSERVATION&basisOfRecord=PRESERVED_SPECIMEN&basisOfRecord=OBSERVATION&limit=300",
 	api, taxon_key, gbif_years[1], gbif_years[2])
+if (length(gbif_country) > 0) query <- paste0(query, paste0("&country=", gbif_country, collapse = "")) #ISO 3166 codes
 if (!is.null(region)) query <- sprintf("%s&decimalLongitude=%g,%g&decimalLatitude=%g,%g", query, region[1], region[2], region[3], region[4])
 fields <- c("key", "species", "decimalLatitude", "decimalLongitude", "day", "month", "year", "coordinateUncertaintyInMeters", "datasetKey", "basisOfRecord")
 pages <- list()
