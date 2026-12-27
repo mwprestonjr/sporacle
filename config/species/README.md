@@ -14,5 +14,6 @@ setting for its species (e.g. `where_background <- 20000`).
 | `host_trees` | no | none | Candidate host trees, as codes of Little's range maps (see the main README) |
 | `species_modules` | no | `"data"` | The modules `make <module>` runs this species in when `SPECIES` is not given |
 | `fine_map_region` | no | southern California | Region the fine module maps |
+| `riparian_layers` | no | `FALSE` | `TRUE`: add the riparian layers (streams, soil flooding, flood zones; see the main README) to the where models. US only |
 
 To add a species, copy a file, edit it, and run e.g. `make where SPECIES=<label>`.

@@ -19,7 +19,11 @@ best_trees <- brt_model$gbm.call$best.trees
 units <- c(elevation = "m", slope = "degrees", northness = "1 = north-facing", eastness = "1 = east-facing",
 	tpi = "m; negative = valley or lower slope", tri = "m", twi = "higher = wetter", soil_phh2o = "pH", soil_soc = "g/kg", soil_nitrogen = "g/kg",
 	soil_clay = "%", soil_sand = "%", soil_fc = "volume % at field capacity",
-	soil_awc = "volume %, field capacity - wilting point", tree_cover = "fraction of cell", host_n = "number of host ranges")
+	soil_awc = "volume %, field capacity - wilting point", tree_cover = "fraction of cell", host_n = "number of host ranges",
+	hand = "m above the nearest stream", stream_dist = "m along the flow path", stream_area = "log10 km2 upslope",
+	upstream_forest = "tree cover of the stream's catchment", flood_freq = "0 none - 5 very frequent",
+	drainage_class = "1 excessively - 7 very poorly drained", fema_floodzone = "fraction in 1% flood zone",
+	gfplain = "fraction in floodplain")
 axis_label <- function(v) if (v %in% names(units)) sprintf("%s (%s)", v, units[[v]]) else if (startsWith(v, "host_")) paste(v, "(0 = outside range, 1 = inside)") else v
 
 influence <- summary(brt_model, plotit = FALSE)

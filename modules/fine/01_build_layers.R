@@ -23,6 +23,7 @@ library(here) #Paths are relative to the project root
 source(here("config/settings.R")) #Species, file names and settings
 library(terra)
 source(here("R/layers.R")) #fetch(), climate layers
+source(here("R/riparian.R")) #riparian layers (species with riparian_layers <- TRUE)
 
 terraOptions(memfrac = terra_memfrac, tempdir = tempdir(), progress = 0, todisk = TRUE)
 out_file <- from_root(files$fine_layers)
@@ -45,7 +46,8 @@ cat(sprintf("Training region %s: %d x %d cells of 3\"\n", paste(round(as.vector(
 settings_file <- paste0(out_file, ".settings")
 settings <- c(sprintf("extent: %.6f %.6f %.6f %.6f", xmin(region), xmax(region), ymin(region), ymax(region)),
 	paste("layers:", paste(layer_names, collapse = " ")), paste("soil_depth:", soil_depth), paste("hansen:", hansen_version),
-	paste("snow_threshold_c:", snow_threshold_c), paste("snodas_years:", paste(range(snodas_years), collapse = "-")))
+	paste("snow_threshold_c:", snow_threshold_c), paste("snodas_years:", paste(range(snodas_years), collapse = "-")),
+	if (riparian_layers) paste("stream_min_area_km2:", stream_min_area_km2))
 if (file.exists(out_file) && file.exists(settings_file) && identical(readLines(settings_file), settings)) {
 	cat("Fine layers already built for this region and settings:", files$fine_layers, "\n")
 	Sys.setFileTime(out_file, Sys.time()) #Up to date for make
@@ -140,9 +142,13 @@ if (length(hosts) > 0) {
 	trees <- c(trees, setNames(sum(host_stack), "host_n"), host_stack)
 }
 
+##### RIPARIAN #####
+#Streams are routed on the DEM before the water mask: lakes and wide rivers still carry the flow
+riparian <- if (riparian_layers) riparian_layers_for(elevation, tree_cover, file.path(from_root(static_dir), "riparian")) #R/riparian.R
+
 ##### SAVE #####
 cat("Writing", files$fine_layers, "\n")
-fine_layers <- mask(c(topography, soil, climate, snowpack, trees), soil[[1]]) #water: no soil value
+fine_layers <- mask(c(topography, soil, climate, snowpack, trees, riparian), soil[[1]]) #water: no soil value
 if (!identical(names(fine_layers), layer_names)) stop("Layer names ", paste(names(fine_layers), collapse = " "), " differ from config/settings.R: ", paste(layer_names, collapse = " "))
 writeRaster(fine_layers, paste0(out_file, ".part.tif"), overwrite = TRUE, datatype = "FLT4S", gdal = c("COMPRESS=DEFLATE", "PREDICTOR=3", "BIGTIFF=YES"))
 invisible(file.rename(paste0(out_file, ".part.tif"), out_file))

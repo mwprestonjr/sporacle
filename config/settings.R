@@ -16,6 +16,7 @@ gbif_region <- c(-170, -50, 15, 75)  # lon min, lon max, lat min, lat max: North
                                      # Little's host-tree maps cover
 host_trees <- character(0)           # candidate host trees: codes of Little's range maps (see README)
 species_modules <- c("data")         # modules `make <module>` runs this species in when SPECIES is not given
+riparian_layers <- FALSE             # add the riparian layers (streams, soil flooding, flood zones) to the where models
 
 ## GBIF observations (data module) ----------------------------------------------
 gbif_years <- c(2014, 2025)       # observation years to download (NASA POWER covers them all)
@@ -66,11 +67,19 @@ snow_threshold_c <- 0
 where_keep_predictors <- c("precip_winter", "precip_spring")
 # Snowpack (fine model only; SNODAS covers the conterminous US): mean April 1 snow water equivalent
 snodas_years <- 2004:2024
+# Riparian layers (R/riparian.R; species with riparian_layers <- TRUE): height above, distance to, and size of the
+# nearest stream and the tree cover of its catchment; soil flooding frequency and drainage class (gNATSGO); fraction
+# in FEMA's 1% annual chance flood zone and in GFPLAIN's floodplain. Soil and FEMA cover the conterminous US only,
+# so set gbif_region to it. Streams start where the upslope area reaches stream_min_area_km2.
+riparian_layer_names <- c("hand", "stream_dist", "stream_area", "upstream_forest", "flood_freq", "drainage_class",
+  "fema_floodzone", "gfplain")
+stream_min_area_km2 <- 2
 # Names of the static layers, in file order (where/01_build_layers.R and fine/01_build_layers.R write them)
-static_layer_names <- function(hosts = host_trees, snowpack = FALSE) c(
+static_layer_names <- function(hosts = host_trees, snowpack = FALSE, riparian = riparian_layers) c(
   "elevation", "slope", "northness", "eastness", "tpi", "tri", "twi", paste0("soil_", soil_variables), "soil_fc", "soil_awc",
   climate_layers, if (snowpack) "snowpack_apr1",
-  "tree_cover", if (length(hosts) > 0) c("host_n", paste0("host_", hosts)))
+  "tree_cover", if (length(hosts) > 0) c("host_n", paste0("host_", hosts)),
+  if (riparian) riparian_layer_names)
 # Add the static covariates to the "when" model. Same place, different dates, so they act
 # only through interactions with the weather; FALSE reproduces the paper's predictor set.
 when_static <- FALSE

@@ -1,14 +1,22 @@
-/* Flow routing for the topographic wetness index (R/layers.R: topographic_wetness).
- * Priority-Flood+epsilon (Barnes, Lehman & Mulla 2014, Computers & Geosciences 62:117-127):
- * flood inwards from the outlets (cells on the raster edge or next to a missing cell, e.g. sea),
- * always from the lowest cell reached so far. A cell no higher than the cell it is reached from lies in
- * a depression or flat and is raised epsilon above it, so every cell has a downhill path to an outlet
- * and D8 flow directions route water across former pits and flats instead of stopping there.
- * Plain C (R's C++ link step fails in the conda R on Windows). Called with .Call from R/layers.R. */
+/* Flow routing for the topographic wetness index and the riparian layers (R/layers.R: topographic_wetness,
+ * riparian_terrain). Plain C (R's C++ link step fails in the conda R on Windows), called with .Call.
+ *
+ * Depression filling: Priority-Flood+epsilon (Barnes, Lehman & Mulla 2014, Computers & Geosciences
+ * 62:117-127): flood inwards from the outlets (cells on the raster edge or next to a missing cell, e.g. sea),
+ * always from the lowest cell reached so far. A cell no higher than the cell it is reached from lies in a
+ * depression or flat and is raised epsilon above it, so every cell has a downhill path to an outlet and D8
+ * flow directions route water across former pits and flats instead of stopping there.
+ *
+ * Flow: each cell drains to its steepest-descent neighbour (D8) on the filled elevations; cells with no lower
+ * neighbour are outlets. Quantities are accumulated downstream in topological order (Kahn), so results do not
+ * depend on processing order. dx, dy: cell width and height (m) by row; cell area = dx * dy. */
 #include <R.h>
 #include <Rinternals.h>
 #include <math.h>
 #include <stdlib.h>
+
+static const int dr[8] = {-1, -1, -1, 0, 0, 1, 1, 1};
+static const int dc[8] = {-1, 0, 1, -1, 1, -1, 0, 1};
 
 typedef struct { double z; R_xlen_t i; } Cell;
 typedef struct { Cell *a; R_xlen_t n, cap; } Heap; /* min-heap on z */
@@ -43,20 +51,18 @@ static R_xlen_t heap_pop(Heap *h) {
 	return top;
 }
 
-/* elevation: row-major values, NA for missing cells */
-SEXP priority_flood(SEXP elevation, SEXP nrow_, SEXP ncol_, SEXP epsilon_) {
-	const int nrow = asInteger(nrow_), ncol = asInteger(ncol_);
-	const double epsilon = asReal(epsilon_);
-	const R_xlen_t n = XLENGTH(elevation);
-	if (n != (R_xlen_t) nrow * ncol) error("elevation has %.0f values, expected nrow * ncol", (double) n);
-	SEXP out = PROTECT(duplicate(coerceVector(elevation, REALSXP)));
-	double *z = REAL(out);
+static void check_size(R_xlen_t n, int nrow, int ncol) {
+	if (n != (R_xlen_t) nrow * ncol) error("raster has %.0f values, expected nrow * ncol", (double) n);
+	if (n >= 2147483647) error("too many cells for the flow routines");
+}
+
+/* Fill depressions of z (row-major, NAN for missing cells) in place */
+static void fill_depressions(double *z, int nrow, int ncol, double epsilon) {
+	const R_xlen_t n = (R_xlen_t) nrow * ncol;
 	char *closed = (char *) calloc(n, 1);
 	if (!closed) error("out of memory in priority_flood");
 	R_xlen_t *pit = NULL, pit_head = 0, pit_tail = 0, pit_cap = 0; /* FIFO of raised cells; reset when empty */
 	Heap open = {NULL, 0, 0};
-	static const int dr[8] = {-1, -1, -1, 0, 0, 1, 1, 1};
-	static const int dc[8] = {-1, 0, 1, -1, 1, -1, 0, 1};
 
 	/* Outlets */
 	for (int r = 0; r < nrow; r++) for (int c = 0; c < ncol; c++) {
@@ -92,38 +98,18 @@ SEXP priority_flood(SEXP elevation, SEXP nrow_, SEXP ncol_, SEXP epsilon_) {
 		}
 	}
 	free(closed); free(pit); free(open.a);
-	UNPROTECT(1);
-	return out;
 }
 
-/* Upslope area (m2) of each cell, including its own area, by D8 flow on filled elevations (priority_flood):
- * each cell drains to its steepest-descent neighbour; cells with no lower neighbour are outlets. Areas are
- * accumulated downstream in topological order (Kahn), so the result does not depend on processing order.
- * dx, dy: cell width and height (m) by row; cell area = dx * dy. Memory: one byte per cell for the flow
- * direction, one for the in-degree, four for the stack and the result (float while accumulating). */
-SEXP d8_upslope_area(SEXP filled, SEXP nrow_, SEXP ncol_, SEXP dx_, SEXP dy_) {
-	const int nrow = asInteger(nrow_), ncol = asInteger(ncol_);
-	const R_xlen_t n = XLENGTH(filled);
-	if (n != (R_xlen_t) nrow * ncol) error("filled has %.0f values, expected nrow * ncol", (double) n);
-	if (n >= 2147483647) error("too many cells for d8_upslope_area");
-	const double *z = REAL(filled), *dx = REAL(dx_), *dy = REAL(dy_);
-	static const int dr[8] = {-1, -1, -1, 0, 0, 1, 1, 1};
-	static const int dc[8] = {-1, 0, 1, -1, 1, -1, 0, 1};
-	signed char *dir = (signed char *) malloc(n);
-	unsigned char *indegree = (unsigned char *) calloc(n, 1);
-	float *area = (float *) malloc(n * sizeof(float));
-	int *stack = (int *) malloc(n * sizeof(int));
-	if (!dir || !indegree || !area || !stack) error("out of memory in d8_upslope_area");
-
-	/* Flow directions and in-degrees */
+/* D8 flow direction (index into dr/dc, -1 = outlet or missing) and number of inflowing neighbours */
+static void d8_directions(const double *z, int nrow, int ncol, const double *dx, const double *dy,
+		signed char *dir, unsigned char *indegree) {
 	for (int r = 0; r < nrow; r++) {
 		double dist[8];
 		for (int k = 0; k < 8; k++) dist[k] = dr[k] == 0 ? dx[r] : dc[k] == 0 ? dy[r] : sqrt(dx[r] * dx[r] + dy[r] * dy[r]);
 		for (int c = 0; c < ncol; c++) {
 			R_xlen_t i = (R_xlen_t) r * ncol + c;
 			dir[i] = -1;
-			if (ISNAN(z[i])) { area[i] = 0; continue; }
-			area[i] = (float) (dx[r] * dy[r]);
+			if (ISNAN(z[i])) continue;
 			double best = 0;
 			for (int k = 0; k < 8; k++) {
 				int rr = r + dr[k], cc = c + dc[k];
@@ -136,23 +122,143 @@ SEXP d8_upslope_area(SEXP filled, SEXP nrow_, SEXP ncol_, SEXP dx_, SEXP dy_) {
 			if (dir[i] >= 0) indegree[(R_xlen_t) (r + dr[dir[i]]) * ncol + c + dc[dir[i]]]++;
 		}
 	}
-	/* Accumulate from the sources (no inflow) downstream */
-	R_xlen_t top = 0;
-	for (R_xlen_t i = 0; i < n; i++) if (indegree[i] == 0 && !ISNAN(z[i])) stack[top++] = (int) i;
-	R_xlen_t done = 0;
+}
+
+static R_xlen_t downstream(R_xlen_t i, int ncol, signed char d) {
+	return (R_xlen_t) (i / ncol + dr[d]) * ncol + i % ncol + dc[d];
+}
+
+/* Accumulate area (m2) and, if weight is not NULL, weight * area downstream. Fills order with the cells in
+ * topological order (every cell before the cell it drains to) and returns their number. */
+static R_xlen_t accumulate(const double *z, int nrow, int ncol, const double *dx, const double *dy,
+		const signed char *dir, unsigned char *indegree, const double *weight, float *area, float *weighted, int *order) {
+	const R_xlen_t n = (R_xlen_t) nrow * ncol;
+	int *stack = (int *) malloc(n * sizeof(int));
+	if (!stack) error("out of memory in the flow routines");
+	R_xlen_t top = 0, count = 0;
+	for (R_xlen_t i = 0; i < n; i++) {
+		int r = (int) (i / ncol);
+		area[i] = ISNAN(z[i]) ? 0 : (float) (dx[r] * dy[r]);
+		if (weighted) weighted[i] = ISNAN(z[i]) || ISNAN(weight[i]) ? 0 : (float) (weight[i] * dx[r] * dy[r]);
+		if (indegree[i] == 0 && !ISNAN(z[i])) stack[top++] = (int) i;
+	}
 	while (top > 0) {
 		R_xlen_t i = stack[--top];
-		if (++done % 10000000 == 0) R_CheckUserInterrupt();
+		if (order) order[count] = (int) i;
+		count++;
+		if (count % 10000000 == 0) R_CheckUserInterrupt();
 		if (dir[i] < 0) continue;
-		R_xlen_t j = (R_xlen_t) (i / ncol + dr[dir[i]]) * ncol + i % ncol + dc[dir[i]];
+		R_xlen_t j = downstream(i, ncol, dir[i]);
 		area[j] += area[i];
+		if (weighted) weighted[j] += weighted[i];
 		if (--indegree[j] == 0) stack[top++] = (int) j;
 	}
-	free(dir); free(indegree); free(stack);
+	free(stack);
+	return count;
+}
+
+/* Filled elevations */
+SEXP priority_flood(SEXP elevation, SEXP nrow_, SEXP ncol_, SEXP epsilon_) {
+	const int nrow = asInteger(nrow_), ncol = asInteger(ncol_);
+	check_size(XLENGTH(elevation), nrow, ncol);
+	SEXP out = PROTECT(duplicate(coerceVector(elevation, REALSXP)));
+	fill_depressions(REAL(out), nrow, ncol, asReal(epsilon_));
+	UNPROTECT(1);
+	return out;
+}
+
+/* Upslope area (m2) of each cell, including its own area, on filled elevations (priority_flood) */
+SEXP d8_upslope_area(SEXP filled, SEXP nrow_, SEXP ncol_, SEXP dx_, SEXP dy_) {
+	const int nrow = asInteger(nrow_), ncol = asInteger(ncol_);
+	const R_xlen_t n = XLENGTH(filled);
+	check_size(n, nrow, ncol);
+	const double *z = REAL(filled);
+	signed char *dir = (signed char *) malloc(n);
+	unsigned char *indegree = (unsigned char *) calloc(n, 1);
+	float *area = (float *) malloc(n * sizeof(float));
+	if (!dir || !indegree || !area) error("out of memory in d8_upslope_area");
+	d8_directions(z, nrow, ncol, REAL(dx_), REAL(dy_), dir, indegree);
+	accumulate(z, nrow, ncol, REAL(dx_), REAL(dy_), dir, indegree, NULL, area, NULL, NULL);
+	free(dir); free(indegree);
 	SEXP out = PROTECT(allocVector(REALSXP, n));
 	double *o = REAL(out);
 	for (R_xlen_t i = 0; i < n; i++) o[i] = ISNAN(z[i]) ? NA_REAL : area[i];
 	free(area);
 	UNPROTECT(1);
+	return out;
+}
+
+/* Riparian terrain layers. Stream cells are those with an upslope area of at least stream_min_area (m2).
+ * Every other cell is linked to the stream cell its flow path first reaches. Returns a list of:
+ *   hand        height above that stream cell (m; unfilled elevations, at least 0)
+ *   stream_dist distance along the flow path to it (m)
+ *   stream_area its upslope area (m2): the size of the stream
+ *   upstream    its upslope weighted mean of weight (e.g. tree cover): what the stream's catchment holds
+ * NA for missing cells and for cells whose flow leaves the raster before reaching a stream.
+ * Memory: about 30 bytes per cell besides the inputs and the four results. */
+SEXP riparian_terrain(SEXP elevation, SEXP nrow_, SEXP ncol_, SEXP dx_, SEXP dy_, SEXP epsilon_,
+		SEXP weight_, SEXP stream_min_area_) {
+	const int nrow = asInteger(nrow_), ncol = asInteger(ncol_);
+	const R_xlen_t n = XLENGTH(elevation);
+	check_size(n, nrow, ncol);
+	if (XLENGTH(weight_) != n) error("weight must have one value per cell");
+	const double *z0 = REAL(elevation), *dx = REAL(dx_), *dy = REAL(dy_), *weight = REAL(weight_);
+	const double stream_min_area = asReal(stream_min_area_);
+
+	signed char *dir = (signed char *) malloc(n);
+	unsigned char *indegree = (unsigned char *) calloc(n, 1);
+	if (!dir || !indegree) error("out of memory in riparian_terrain");
+	{
+		double *z = (double *) malloc(n * sizeof(double));
+		if (!z) error("out of memory in riparian_terrain");
+		for (R_xlen_t i = 0; i < n; i++) z[i] = z0[i];
+		fill_depressions(z, nrow, ncol, asReal(epsilon_));
+		d8_directions(z, nrow, ncol, dx, dy, dir, indegree);
+		free(z);
+	}
+	float *area = (float *) malloc(n * sizeof(float)), *weighted = (float *) malloc(n * sizeof(float));
+	int *order = (int *) malloc(n * sizeof(int));
+	if (!area || !weighted || !order) error("out of memory in riparian_terrain");
+	R_xlen_t count = accumulate(z0, nrow, ncol, dx, dy, dir, indegree, weight, area, weighted, order);
+	free(indegree);
+
+	/* Downstream cells first: each cell takes its stream cell and distance from the cell it drains to */
+	int *target = (int *) malloc(n * sizeof(int));
+	float *dist = (float *) malloc(n * sizeof(float));
+	if (!target || !dist) error("out of memory in riparian_terrain");
+	for (R_xlen_t i = 0; i < n; i++) { target[i] = -1; dist[i] = 0; }
+	for (R_xlen_t k = count - 1; k >= 0; k--) {
+		R_xlen_t i = order[k];
+		if (area[i] >= stream_min_area) { target[i] = (int) i; dist[i] = 0; continue; }
+		if (dir[i] < 0) continue; /* outlet before any stream */
+		R_xlen_t j = downstream(i, ncol, dir[i]);
+		if (target[j] < 0) continue;
+		int r = (int) (i / ncol);
+		double step = dr[dir[i]] == 0 ? dx[r] : dc[dir[i]] == 0 ? dy[r] : sqrt(dx[r] * dx[r] + dy[r] * dy[r]);
+		target[i] = target[j];
+		dist[i] = dist[j] + (float) step;
+	}
+	free(order); free(dir);
+
+	SEXP hand = PROTECT(allocVector(REALSXP, n)), stream_dist = PROTECT(allocVector(REALSXP, n));
+	SEXP stream_area = PROTECT(allocVector(REALSXP, n)), upstream = PROTECT(allocVector(REALSXP, n));
+	double *h = REAL(hand), *d = REAL(stream_dist), *a = REAL(stream_area), *u = REAL(upstream);
+	for (R_xlen_t i = 0; i < n; i++) {
+		int t = target[i];
+		if (ISNAN(z0[i]) || t < 0) { h[i] = d[i] = a[i] = u[i] = NA_REAL; continue; }
+		double above = z0[i] - z0[t];
+		h[i] = above > 0 ? above : 0;
+		d[i] = dist[i];
+		a[i] = area[t];
+		u[i] = weighted[t] / area[t];
+	}
+	free(target); free(dist); free(area); free(weighted);
+	SEXP out = PROTECT(allocVector(VECSXP, 4)), names = PROTECT(allocVector(STRSXP, 4));
+	SET_VECTOR_ELT(out, 0, hand); SET_VECTOR_ELT(out, 1, stream_dist);
+	SET_VECTOR_ELT(out, 2, stream_area); SET_VECTOR_ELT(out, 3, upstream);
+	SET_STRING_ELT(names, 0, mkChar("hand")); SET_STRING_ELT(names, 1, mkChar("stream_dist"));
+	SET_STRING_ELT(names, 2, mkChar("stream_area")); SET_STRING_ELT(names, 3, mkChar("upstream"));
+	setAttrib(out, R_NamesSymbol, names);
+	UNPROTECT(6);
 	return out;
 }

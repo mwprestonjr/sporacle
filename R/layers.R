@@ -129,10 +129,20 @@ load_flow_routines <- function() {
 	build_dir <- file.path(tempdir(), "priority_flood")
 	dir.create(build_dir, showWarnings = FALSE)
 	file.copy(here::here("R/priority_flood.c"), build_dir, overwrite = TRUE)
-	status <- withr::with_dir(build_dir, tools::Rcmd(c("SHLIB", "priority_flood.c"), stdout = FALSE))
+	old_dir <- setwd(build_dir)
+	status <- tools::Rcmd(c("SHLIB", "priority_flood.c"), stdout = FALSE)
+	setwd(old_dir)
 	dll <- file.path(build_dir, paste0("priority_flood", .Platform$dynlib.ext))
 	if (status != 0 || !file.exists(dll)) stop("Could not compile R/priority_flood.c: is the conda environment's compiler on the PATH?")
 	dyn.load(dll)
+}
+
+#Cell width (dx) and height (dy) in m, by row, for the flow routines: on a lon/lat grid the width shrinks
+#with latitude
+cell_dimensions <- function(r) {
+	row_cell_area <- values(cellSize(rast(ext(r), nrows = nrow(r), ncols = 1, crs = crs(r)), unit = "m"), mat = FALSE) / ncol(r)
+	dx <- if (is.lonlat(r)) res(r)[1] * pi / 180 * 6371008.8 * cos(yFromRow(r, 1:nrow(r)) * pi / 180) else rep(res(r)[1], nrow(r))
+	list(dx = dx, dy = row_cell_area / dx)
 }
 
 #Topographic wetness index, ln(a / tan(b)) (Beven & Kirkby 1979): a is the area draining through the cell
@@ -145,12 +155,9 @@ load_flow_routines <- function() {
 #Filling and routing run in C (R/priority_flood.c) to fit the ~140 million cells of the 90 m grid in memory.
 topographic_wetness <- function(elevation, epsilon = 1e-3) {
 	load_flow_routines()
-	#Cell width and height (m) by row, for the flow distances: on a lon/lat grid the width shrinks with latitude
-	cell_area <- values(cellSize(rast(ext(elevation), nrows = nrow(elevation), ncols = 1, crs = crs(elevation)), unit = "m"), mat = FALSE) / ncol(elevation) #area of a cell in each row
-	dx <- if (is.lonlat(elevation)) res(elevation)[1] * pi / 180 * 6371008.8 * cos(yFromRow(elevation, 1:nrow(elevation)) * pi / 180) else rep(res(elevation)[1], nrow(elevation))
-	dy <- cell_area / dx
+	cell <- cell_dimensions(elevation)
 	upslope_area <- .Call("priority_flood", values(elevation, mat = FALSE), nrow(elevation), ncol(elevation), epsilon) #filled elevations
-	upslope_area <- .Call("d8_upslope_area", upslope_area, nrow(elevation), ncol(elevation), dx, dy)
+	upslope_area <- .Call("d8_upslope_area", upslope_area, nrow(elevation), ncol(elevation), cell$dx, cell$dy)
 	upslope_area <- setValues(rast(elevation), upslope_area)
 	gc()
 	tan_slope <- clamp(tan(terrain(elevation, "slope", unit = "radians")), lower = 0.001, values = TRUE)

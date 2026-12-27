@@ -19,6 +19,7 @@ library(here) #Paths are relative to the project root
 source(here("config/settings.R")) #Species, file names and settings
 library(terra)
 source(here("R/layers.R")) #climate layers
+source(here("R/riparian.R")) #riparian layers (species with riparian_layers <- TRUE)
 
 #todisk: keep every layer in a temporary file. terra judges each layer alone against memfrac, so
 #for a large study area (about 400 MB per layer for M. americana) the 20+ layers held at once
@@ -45,7 +46,8 @@ layer_names <- static_layer_names(hosts)
 #(recorded in a .settings file next to the layers)
 settings_file <- paste0(out_file, ".settings")
 settings <- c(sprintf("extent: %.6f %.6f %.6f %.6f", xmin(study_area), xmax(study_area), ymin(study_area), ymax(study_area)),
-	paste("layers:", paste(layer_names, collapse = " ")), paste("soil_depth:", soil_depth), paste("snow_threshold_c:", snow_threshold_c))
+	paste("layers:", paste(layer_names, collapse = " ")), paste("soil_depth:", soil_depth), paste("snow_threshold_c:", snow_threshold_c),
+	if (riparian_layers) paste("stream_min_area_km2:", stream_min_area_km2))
 if (file.exists(out_file) && file.exists(settings_file) && identical(readLines(settings_file), settings)) {
 	cat("Static layers already built for this area and settings:", files$static_layers, "\n")
 	Sys.setFileTime(out_file, Sys.time()) #Up to date for make
@@ -123,8 +125,11 @@ if (length(hosts) > 0) {
 	trees <- c(trees, setNames(sum(host_stack), "host_n"), host_stack) #host_n = number of host species whose range covers the cell
 }
 
+##### RIPARIAN #####
+riparian <- if (riparian_layers) riparian_layers_for(elevation, tree_cover, file.path(from_root(static_dir), "riparian")) #R/riparian.R
+
 ##### SAVE #####
-static_layers <- c(topography, soil, climate, trees)
+static_layers <- c(topography, soil, climate, trees, riparian)
 #Sea and lakes have no elevation: mask every layer to land
 static_layers <- mask(static_layers, elevation)
 if (!identical(names(static_layers), layer_names)) stop("Layer names ", paste(names(static_layers), collapse = " "), " differ from config/settings.R: ", paste(layer_names, collapse = " "))
