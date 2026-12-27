@@ -8,4 +8,5 @@ gbif_download <- TRUE
 gbif_region <- c(-100, -66, 24, 50) # conterminous US east of 100 degrees W
 gbif_country <- "US"
 riparian_layers <- TRUE
+exclude_developed <- TRUE # many records are on landscaping mulch and wood chips in towns: train on natural habitat
 species_modules <- c("data", "where")

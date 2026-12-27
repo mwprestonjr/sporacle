@@ -26,10 +26,12 @@ static_layers <- rast(from_root(files$static_layers))[[predictor_names]]
 cat(sprintf("Predicting the BRT on %d x %d cells of 30\"\n", nrow(static_layers), ncol(static_layers)))
 suitability <- predict(static_layers, brt_model, n.trees = brt_model$gbm.call$best.trees, type = "response", na.rm = TRUE,
 	filename = file.path(out_dir, "suitability_brt_30s.tif"), overwrite = TRUE, wopt = list(names = "brt", gdal = "COMPRESS=DEFLATE"))
+#Natural habitat only (exclude_developed): leave out towns and cities (impervious surface from where/02_train_model)
+if (exclude_developed) suitability <- mask(suitability, rast(file.path(out_dir, "impervious_30s.tif")) > developed_map_max_impervious,
+	maskvalues = TRUE, filename = file.path(out_dir, "suitability_brt_30s_natural.tif"), overwrite = TRUE, wopt = list(gdal = "COMPRESS=DEFLATE"))
 
-#Presence locations, as in where/02_train_model: spatially downsampled records with precise coordinates
-records <- read.table(from_root(files$spatial), header = TRUE, sep = ",")
-if ("uncertainty_m" %in% names(records)) records <- records[is.na(records$uncertainty_m) | records$uncertainty_m <= where_max_uncertainty_m, ]
+#Presence locations: the records where/02_train_model used
+records <- read.table(file.path(out_dir, "presence_records.csv"), header = TRUE, sep = ",")
 
 kml_file <- write_google_earth(suitability, extract(suitability, as.matrix(records[, c("longitude", "latitude")]))[, 1], records, where_map_quantiles,
 	ge_dir = ge_dir, prefix = species, title = sprintf("%s habitat suitability", species_name), resolution_label = "~1 km",

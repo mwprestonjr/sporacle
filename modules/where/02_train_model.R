@@ -10,6 +10,7 @@ rm(list = ls())
 library(here) #Paths are relative to the project root
 source(here("config/settings.R")) #Species, file names and settings
 source(here("R/layers.R")) #filter_predictors
+if (exclude_developed) source(here("R/developed.R")) #natural_records, natural_background, impervious_layer
 library(terra)
 library(dismo)
 library(gbm) #summary() and predict() methods for the BRT models fitted on worker processes
@@ -33,12 +34,27 @@ if ("uncertainty_m" %in% names(records)) {
 	cat(sprintf("%d of %d records have coordinate uncertainty <= %g m (or unstated)\n", sum(precise), NROW(records), where_max_uncertainty_m))
 	records <- records[precise, ]
 }
+#Natural habitat only (exclude_developed): drop mulch records and records in developed land
+if (exclude_developed) {
+	records <- natural_records(records)
+	record_table <- attr(records, "table")
+	write.table(record_table, file = file.path(out_dir, "natural_habitat_filter.csv"), sep = ",", row.names = FALSE)
+	plot(record_table$longitude, record_table$latitude, pch = 20, cex = 0.6, asp = 1 / cos(mean(record_table$latitude) * pi / 180),
+		col = ifelse(record_table$kept, "darkgreen", ifelse(record_table$mulch_note, "orange", "red")), xlab = "Longitude", ylab = "Latitude",
+		main = sprintf("Natural-habitat filter: %d of %d records kept", sum(record_table$kept), nrow(record_table)))
+	maps::map("state", add = TRUE, col = "grey60", lwd = 0.5)
+	legend("bottomright", c("kept", "mulch or wood chips in notes", sprintf("> %g%% impervious within %g m", developed_max_impervious, developed_radius_m)),
+		col = c("darkgreen", "orange", "red"), pch = 20, cex = 0.8, bg = "white")
+}
+#Records the model uses, for where/04_map_google_earth
+write.table(records, file = file.path(out_dir, "presence_records.csv"), sep = ",", row.names = FALSE)
 presence_cells <- unique(cellFromXY(static_layers, as.matrix(records[, c("longitude", "latitude")])))
 presence_cells <- presence_cells[!is.na(presence_cells)]
 presence <- data.frame(xyFromCell(static_layers, presence_cells), dependent = 1)
 
-#Background: random land cells in the study area
-background <- spatSample(static_layers[[1]], where_background, method = "random", na.rm = TRUE, xy = TRUE, values = FALSE)
+#Background: random land cells in the study area (natural ones only with exclude_developed)
+background <- if (exclude_developed) natural_background(static_layers[[1]], where_background) else
+	spatSample(static_layers[[1]], where_background, method = "random", na.rm = TRUE, xy = TRUE, values = FALSE)
 background <- data.frame(background, dependent = 0)
 
 points <- rbind(presence, background)
@@ -151,6 +167,14 @@ brt_map <- predict(map_layers, brt_model, n.trees = brt_model$gbm.call$best.tree
 rf_map <- predict(map_layers, rf_model, fun = predict_rf, na.rm = TRUE)
 suitability <- c(brt_map, rf_map, (brt_map + rf_map) / 2)
 names(suitability) <- c("brt", "rf", "ensemble")
+#Natural habitat only: leave out towns and cities, where the model does not apply. The impervious surface of each 30"
+#cell is saved for where/04_map_google_earth.
+if (exclude_developed) {
+	impervious <- impervious_layer(static_layers[[1]], file.path(from_root(nlcd_dir), "tiles"))
+	writeRaster(impervious, file.path(out_dir, "impervious_30s.tif"), overwrite = TRUE, gdal = c("COMPRESS=DEFLATE"))
+	impervious_map <- if (where_map_aggregate > 1) aggregate(impervious, where_map_aggregate, fun = "mean", na.rm = TRUE) else impervious
+	suitability <- mask(suitability, impervious_map > developed_map_max_impervious, maskvalues = TRUE)
+}
 writeRaster(suitability, file.path(out_dir, "suitability.tif"), overwrite = TRUE, gdal = c("COMPRESS=DEFLATE"))
 
 plot(suitability[["ensemble"]], main = sprintf("%s habitat suitability (ensemble)", species_name))

@@ -18,6 +18,7 @@ gbif_country <- character(0)         # if set, only records from these countries
 host_trees <- character(0)           # candidate host trees: codes of Little's range maps (see README)
 species_modules <- c("data")         # modules `make <module>` runs this species in when SPECIES is not given
 riparian_layers <- FALSE             # add the riparian layers (streams, soil flooding, flood zones) to the where models
+exclude_developed <- FALSE           # where model: train on natural habitat only (no mulch beds in towns; see Natural habitat below)
 
 ## GBIF observations (data module) ----------------------------------------------
 gbif_years <- c(2014, 2025)       # observation years to download (NASA POWER covers them all)
@@ -97,6 +98,19 @@ brt <- list(              # dismo::gbm.step
   max.trees = 7500
 )
 rf_ntree <- 2000          # randomForest trees; each tree uses equal numbers of observations and pseudo-absences
+
+## Natural habitat (where module; species with exclude_developed <- TRUE) -------
+# For species that also fruit on landscaping mulch and wood chips (R/developed.R). The where model then drops the
+# records whose notes (GBIF occurrenceRemarks, e.g. iNaturalist descriptions) match substrate_pattern and those
+# with more than developed_max_impervious % impervious surface (NLCD 2021, 30 m) within developed_radius_m; its
+# background cells are tested the same way, and the maps leave out cells with a mean impervious surface above
+# developed_map_max_impervious %. NLCD covers the conterminous US only.
+developed_radius_m <- 100
+developed_max_impervious <- 10
+developed_map_max_impervious <- 20
+substrate_pattern <- "mulch|wood ?chips?|woodchip|chip ?drop|flower ?bed|garden|landscap|lawn|\\byard\\b"
+nlcd_dir <- "data/static/nlcd"                # NLCD downloads, shared by all species
+gbif_remarks_file <- "data/gbif/gbif_remarks.csv" # notes of GBIF records, fetched once
 
 ## "Where" model (where module, ~1 km) -----------------------------------------
 # Observation locations vs random background locations, on the static covariates

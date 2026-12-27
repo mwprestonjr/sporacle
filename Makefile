@@ -120,7 +120,7 @@ $(WHEN_DONE): $(MODEL_INPUT) $(CONFIG)
 ## where --------------------------------------------------------------------------
 $(STATIC_LAYERS): $(DEDUP) $(CONFIG) R/layers.R R/riparian.R R/priority_flood.c
 	"$(RSCRIPT)" modules/where/01_build_layers.R
-$(WHERE_DONE): $(SPATIAL) $(STATIC_LAYERS) $(CONFIG)
+$(WHERE_DONE): $(SPATIAL) $(STATIC_LAYERS) $(CONFIG) R/developed.R
 	"$(RSCRIPT)" modules/where/02_train_model.R
 $(WHERE_RESPONSE): $(WHERE_DONE)
 	"$(RSCRIPT)" modules/where/03_partial_dependence.R
