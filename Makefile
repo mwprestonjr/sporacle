@@ -32,6 +32,14 @@ ifeq ($(OS),Windows_NT)
 unexport TMPDIR
 endif
 
+# The commands below need a Unix shell. On Windows, make uses sh.exe if one is on PATH and cmd.exe
+# otherwise, where $0 is not expanded: stop with a clear message instead of failing on mv or sed.
+ifeq ($(OS),Windows_NT)
+ifeq ($(shell echo $$0),$$0)
+$(error make found no Unix shell (sh.exe) on PATH. Install the Windows tools into the environment: conda env update -n sporacle -f environment-windows.yml, then activate it again (or run make from Git Bash))
+endif
+endif
+
 .PHONY: all help install check test clean era5-check $(MODULES)
 
 all: help

@@ -1,0 +1,13 @@
+# Windows only: the Unix shell and tools the Makefile's commands need (sh, mv, rm, find, sed).
+# GNU make on Windows runs commands with sh.exe when one is on PATH and with cmd.exe otherwise;
+# with these, activating the environment puts sh.exe on PATH, so make works from PowerShell or
+# any terminal. After creating the environment from environment.yml:
+#   conda env update -n sporacle -f environment-windows.yml
+channels:
+  - conda-forge
+  - nodefaults
+dependencies:
+  - m2-bash
+  - m2-coreutils
+  - m2-findutils
+  - m2-sed

@@ -68,8 +68,11 @@ The project runs in a conda environment. It holds its own R (4.6), its own packa
 
 ```sh
 conda env create -f environment.yml
+conda env update -n sporacle -f environment-windows.yml   # Windows only
 conda activate sporacle
 ```
+
+On Windows, the second line adds the Unix shell and tools the Makefile's commands need ([environment-windows.yml](environment-windows.yml): `sh`, `mv`, `rm`, `find`, `sed`), so `make` then works from PowerShell, cmd or any terminal with the environment active. Without them, `make` stops with a message saying so.
 
 **2. Add the CRAN-only packages:**
 
@@ -85,9 +88,7 @@ make install
 make test
 ```
 
-**On Windows, run `make` from Git Bash, not PowerShell or cmd.** The Makefile's recipes need a POSIX shell, which Git for Windows provides. Activate the environment in the same Git Bash window.
-
-**To update** the environment after `environment.yml` changes, run `conda env update -f environment.yml --prune`, then `make install`. **To start over**, run `conda env remove -n sporacle`.
+**To update** the environment after `environment.yml` changes, run `conda env update -f environment.yml --prune`, then (on Windows) `conda env update -n sporacle -f environment-windows.yml`, since `--prune` removes the Windows tools, then `make install`. **To start over**, run `conda env remove -n sporacle`.
 
 On macOS and Linux, CRAN only offers source packages, and `terra` needs GDAL to build from source. Install conda-forge's builds before `make install`, which then skips them:
 
