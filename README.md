@@ -74,6 +74,21 @@ conda activate sporacle
 
 On Windows, the second line adds the Unix shell and tools the Makefile's commands need ([environment-windows.yml](environment-windows.yml): `sh`, `mv`, `rm`, `find`, `sed`), so `make` then works from PowerShell, cmd or any terminal with the environment active. Without them, `make` stops with a message saying so.
 
+**Optional (Windows only): use Rtools if Smart App Control blocks the compiler**
+
+If `make where` or `make fine` stops with `cannot execute ...as.exe` or `Could not compile R/priority_flood.c`, Windows Smart App Control is probably blocking conda's assembler (the compiled code computes the wetness index and stream layers). [Rtools45](https://cran.r-project.org/bin/windows/Rtools/), which conda doesn't have, can compile it instead. Install it once:
+
+```powershell
+winget install --id RProject.Rtools -e --source winget
+```
+
+Then, in each PowerShell window, after `conda activate sporacle`:
+
+```powershell
+$env:Path += ";C:\rtools45\x86_64-w64-mingw32.static.posix\bin"
+$env:BINPREF = "x86_64-w64-mingw32.static.posix-"
+```
+
 **2. Add the CRAN-only packages:**
 
 ```sh
