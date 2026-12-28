@@ -26,35 +26,45 @@ gbif_get <- function(url, tries = 5) {
 	stop("GBIF request failed: ", url)
 }
 
+#Optional species settings, for species GBIF lists under another name. Their defaults are here rather than in
+#config/settings.R because editing that file makes make rerun every species
+if (!exists("gbif_taxon_name")) gbif_taxon_name <- scientific_name #name to look up in GBIF's taxonomy
+if (!exists("gbif_verbatim_names")) gbif_verbatim_names <- character(0) #also fetch records published under these names
+
 #Resolve the name to a GBIF taxon key (exact, accepted name in Fungi)
-match <- gbif_get(sprintf("%s/species/match?kingdom=Fungi&strict=true&name=%s", api, URLencode(scientific_name)))
-if (is.null(match$usageKey) || match$matchType != "EXACT") stop(sprintf("GBIF has no exact match for %s", scientific_name))
+match <- gbif_get(sprintf("%s/species/match?kingdom=Fungi&strict=true&name=%s", api, URLencode(gbif_taxon_name)))
+if (is.null(match$usageKey) || match$matchType != "EXACT") stop(sprintf("GBIF has no exact match for %s", gbif_taxon_name))
 taxon_key <- if (!is.null(match$acceptedUsageKey)) match$acceptedUsageKey else match$usageKey
-cat(sprintf("%s: GBIF taxon key %s (%s)\n", scientific_name, taxon_key, match$status))
+cat(sprintf("%s: GBIF taxon key %s (%s)\n", gbif_taxon_name, taxon_key, match$status))
 
 #Records with coordinates in gbif_region, a full date in gbif_years and no geospatial issues.
 #The search API pages 300 records at a time, up to 100,000 records.
 region <- gbif_region
-query <- sprintf("%s/occurrence/search?taxonKey=%s&hasCoordinate=true&hasGeospatialIssue=false&occurrenceStatus=PRESENT&year=%d,%d&basisOfRecord=HUMAN_OBSERVATION&basisOfRecord=PRESERVED_SPECIMEN&basisOfRecord=OBSERVATION&limit=300",
-	api, taxon_key, gbif_years[1], gbif_years[2])
+query <- sprintf("%s/occurrence/search?hasCoordinate=true&hasGeospatialIssue=false&occurrenceStatus=PRESENT&year=%d,%d&basisOfRecord=HUMAN_OBSERVATION&basisOfRecord=PRESERVED_SPECIMEN&basisOfRecord=OBSERVATION&limit=300",
+	api, gbif_years[1], gbif_years[2])
 if (length(gbif_country) > 0) query <- paste0(query, paste0("&country=", gbif_country, collapse = "")) #ISO 3166 codes
 if (!is.null(region)) query <- sprintf("%s&decimalLongitude=%g,%g&decimalLatitude=%g,%g", query, region[1], region[2], region[3], region[4])
 fields <- c("key", "species", "decimalLatitude", "decimalLongitude", "day", "month", "year", "coordinateUncertaintyInMeters", "datasetKey", "basisOfRecord")
+searches <- c(paste0("&taxonKey=", taxon_key),
+	if (length(gbif_verbatim_names) > 0) paste0("&verbatimScientificName=", sapply(gbif_verbatim_names, URLencode, reserved = TRUE)))
 pages <- list()
-offset <- 0
-repeat {
-	page <- gbif_get(sprintf("%s&offset=%d", query, offset))
-	if (length(page$results) > 0) {
-		res <- page$results
-		for (f in setdiff(fields, names(res))) res[[f]] <- NA
-		pages[[length(pages) + 1]] <- res[, fields]
+for (search in searches) {
+	offset <- 0
+	repeat {
+		page <- gbif_get(sprintf("%s%s&offset=%d", query, search, offset))
+		if (length(page$results) > 0) {
+			res <- page$results
+			for (f in setdiff(fields, names(res))) res[[f]] <- NA
+			pages[[length(pages) + 1]] <- res[, fields]
+		}
+		offset <- offset + 300
+		cat(sprintf("  %d of %d records\n", min(offset, page$count), page$count))
+		if (isTRUE(page$endOfRecords) || offset >= 100000) break
+		Sys.sleep(0.2)
 	}
-	offset <- offset + 300
-	cat(sprintf("  %d of %d records\n", min(offset, page$count), page$count))
-	if (isTRUE(page$endOfRecords) || offset >= 100000) break
-	Sys.sleep(0.2)
 }
 records <- do.call(rbind, pages)
+records <- records[!duplicated(records$key), ] #a record can match several searches
 n_all <- NROW(records)
 
 #Keep records with a full date and coordinates precise enough for the weather data. Many morel records
