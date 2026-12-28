@@ -43,12 +43,12 @@ Upper <- round(quartiles[2] + outlier_iqr_multiplier*IQR)
 #Identify IDs with records higher than threshold
 Ids_for_sampling <- subset(sums_per_cell, x > Upper, select=c(Group.1, x))
 
-#Sample number of records equal to thereshold in upper outlier IDs  
-for (i in 1:NROW(Ids_for_sampling)) {
+#Sample number of records equal to thereshold in upper outlier IDs (none when no cell is an outlier)
+store_results <- event_data[0, ]
+for (i in seq_len(NROW(Ids_for_sampling))) {
 	Subset_of_ID <-  subset(event_data, CELLID == Ids_for_sampling[i, 1])
-	sub_sample <- Subset_of_ID[sample(1:nrow(Subset_of_ID), Upper), ] 
-			
-	if (i==1) store_results <- sub_sample else store_results  <- rbind(store_results, sub_sample)
+	sub_sample <- Subset_of_ID[sample(1:nrow(Subset_of_ID), Upper), ]
+	store_results <- rbind(store_results, sub_sample)
 }
 
 #Exclude from main data set records in 'oversampled' grid cells
